@@ -347,7 +347,10 @@ impl App {
         eye.wide = if wide == 4 { 0 } else { wide };
         eye.apart = self.apart;
         let ctx = self.ctx.clone();
-        self.job = Some(Job::start(&s, eye, move || ctx.request_repaint()));
+        match Job::start(&s, eye, move || ctx.request_repaint()) {
+            Ok(j) => self.job = Some(j),
+            Err(e) => return self.warn(e),
+        }
         self.job_tex = None;
         self.show_render = true;
     }
@@ -357,7 +360,10 @@ impl App {
         s.go_to(q.now);
         let eye = Self::eye_of(&s).unwrap_or_else(|| self.view_eye());
         let ctx = self.ctx.clone();
-        self.job = Some(Job::start(&s, eye, move || ctx.request_repaint()));
+        match Job::start(&s, eye, move || ctx.request_repaint()) {
+            Ok(j) => self.job = Some(j),
+            Err(e) => return self.warn(e),
+        }
         self.job_tex = None;
         self.show_render = true;
     }

@@ -299,10 +299,16 @@ fn old_files_get_their_layers() {
     assert_eq!(d.layers[0].opacity, 1.0);
 }
 
+#[test]
+fn render_budget_refuses_huge_outputs() {
+    // The default two outputs at the largest size fit; fifty outputs at that size do not.
+    assert!(crate::render::within_budget(8192, 8192, 2));
+    assert!(!crate::render::within_budget(8192, 8192, 50));
+}
 /// Follows light for a few rounds and gives back the job when it is done.
 fn job(s: &Scene) -> crate::render::Job {
     let eye = crate::render::Eye { at: Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)), cam: Camera::default(), wide: 0, apart: 0.0 };
-    let j = crate::render::Job::start(s, eye, || {});
+    let j = crate::render::Job::start(s, eye, || {}).unwrap();
     let t = std::time::Instant::now();
     while !j.shared.finished.load(Relaxed) {
         assert!(t.elapsed().as_secs() < 60, "takes too long");

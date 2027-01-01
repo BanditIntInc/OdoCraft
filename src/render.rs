@@ -481,6 +481,12 @@ fn record(what: &str, r: &Seen, set: &Output) -> Vec3 {
     }
 }
 
+/// Most bytes a render may keep: a colour per dot, and three more values per dot for every other output.
+const BUDGET: u64 = 1 << 32;
+/// Whether a picture of this size with this many outputs fits the render budget.
+pub fn within_budget(w: usize, h: usize, outs: usize) -> bool {
+    (w as u64) * (h as u64) * (16 + 12 * outs as u64) <= BUDGET
+}
 pub struct Shared {
     pub w: usize,
     pub h: usize,
@@ -529,13 +535,16 @@ fn wide_ray(kind: u8, u: f32, v: f32, cam: &Camera, shape: f32) -> (Vec3, Vec3) 
     (d, Vec3::new(a.cos(), 0.0, a.sin()) * s)
 }
 impl Job {
-    pub fn start(scene: &Scene, eye: Eye, wake: impl Fn() + Send + Sync + 'static) -> Job {
+    pub fn start(scene: &Scene, eye: Eye, wake: impl Fn() + Send + Sync + 'static) -> Result<Job, String> {
         let set = scene.render.clone();
         let mut scene = scene.clone();
         scene.settle();
         let outs = scene.outputs();
         let open = outs.iter().any(|o| o.1 == "occl.ambient");
         let (w, h) = (set.w.clamp(8, 8192) as usize, set.h.clamp(8, 8192) as usize);
+        if !within_budget(w, h, outs.len()) {
+            return Err("The picture is too large for its number of outputs; make it smaller or switch some outputs off".into());
+        }
         let shared = Arc::new(Shared {
             w,
             h,
@@ -620,7 +629,7 @@ impl Job {
             sh.finished.store(true, Relaxed);
             wake();
         });
-        Job { shared, began: std::time::Instant::now() }
+        Ok(Job { shared, began: std::time::Instant::now() })
     }
     pub fn stop(&self) {
         self.shared.stop.store(true, Relaxed);
