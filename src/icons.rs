@@ -1671,6 +1671,43 @@ fn brush(o: &mut Pic, b: &str) -> Option<()> {
         "Scar" => {
             side(o, &[(3.0, 17.0), (11.0, 16.0), (13.5, 11.0), (16.0, 24.0), (18.5, 11.0), (21.0, 16.0), (29.0, 17.0)], GREEN);
         }
+        "Fold" => side(o, &[(3.0, 14.0), (10.0, 12.0), (15.0, 15.0), (16.0, 25.0), (17.0, 15.0), (22.0, 12.0), (29.0, 14.0)], GREEN),
+        "Emboss" => {
+            side(o, &[(3.0, 21.0), (8.0, 21.0), (9.0, 13.0), (9.5, 12.8), (22.5, 12.8), (23.0, 13.0), (24.0, 21.0), (29.0, 21.0)], GREEN);
+            o.arrow((16.0, 11.0), (16.0, 3.0), WHITE);
+        }
+        "Attenuate" => {
+            o.line(&smooth(&[(3.0, 18.0), (9.0, 5.0), (16.0, 18.0), (23.0, 5.0), (29.0, 18.0)]), steel, 1.4);
+            side(o, &[(3.0, 20.0), (9.0, 15.0), (16.0, 20.0), (23.0, 15.0), (29.0, 20.0)], GREEN);
+        }
+        "Smooth Mask" | "Scale Mask" | "Smooth Weight" | "Scale Weight" => {
+            brush(o, b.split_once(' ')?.1)?;
+            if b.starts_with("Smooth") {
+                o.line(&smooth(&[(4.0, 27.0), (10.0, 22.0), (16.0, 27.0), (22.0, 22.0), (28.0, 27.0)]), WHITE, 1.8);
+            } else {
+                o.arrow((26.0, 6.0), (26.0, 26.0), WHITE);
+            }
+        }
+        "Clone" => {
+            for (x, c) in [(3.0, steel), (15.0, GREEN)] {
+                o.poly(&[(x, 27.0), (x, 22.0), (x + 4.5, 20.0), (x + 3.5, 12.0), (x + 6.5, 9.0), (x + 9.5, 12.0), (x + 8.5, 20.0), (x + 13.0, 22.0), (x + 13.0, 27.0)], c);
+            }
+            o.arrow((8.0, 5.0), (24.0, 5.0), WHITE);
+        }
+        "Paint Line" => {
+            o.line(&[(5.0, 26.0), (27.0, 6.0)], GREEN, 4.2);
+            [(5.0, 26.0), (27.0, 6.0)].into_iter().for_each(|p| o.dot(p, WHITE));
+        }
+        "Paint Lasso" => {
+            let l = smooth(&[(6.0, 18.0), (8.0, 7.0), (19.0, 4.0), (28.0, 11.0), (25.0, 23.0), (14.0, 27.0), (6.0, 18.0)]);
+            o.poly(&l, GREEN);
+            o.line(&l, WHITE, 1.4);
+        }
+        "Radial Gradient" => {
+            for i in 0..9 {
+                o.disc((16.0, 16.0), 13.0 - i as f32 * 1.5, mix(WHITE, GREEN, i as f32 / 8.0));
+            }
+        }
         "Mask" => {
             o.body(ball(10.5).tint(T::Ghost, |_| false));
             o.poly(&(0..14).map(|i| i as f32 / 14.0 * TAU).map(|a| (14.0 + 6.0 * a.cos(), 15.0 + 6.5 * a.sin())).collect::<Vec<_>>(), hex(0x5a4048));
@@ -1724,6 +1761,84 @@ fn brush(o: &mut Pic, b: &str) -> Option<()> {
             o.s.push(Shape::mesh(m));
             o.frame(4.0, 6.0, 24.0, 20.0, INK);
         }
+        "Blow" | "Comb" | "Curl" | "Separate" | "Stretch" | "Root Puff" | "Smooth Guides" | "Move Guides" | "Sketch Guides" => {
+            // A piece of skin with three hairs, bent the way the brush leaves them.
+            o.poly(&[(3.0, 29.0), (6.0, 25.5), (16.0, 24.0), (26.0, 25.5), (29.0, 29.0)], hex(0xa9bfd3));
+            let hair = |o: &mut Pic, x: f32, l: &[P]| {
+                let l = smooth(&l.iter().map(|p| (x + p.0, 25.0 - p.1)).collect::<Vec<_>>());
+                o.line(&l, GREEN, 1.8);
+            };
+            for (i, x) in [8.0, 15.0, 22.0].into_iter().enumerate() {
+                let out = i as f32 - 1.0;
+                match b {
+                    "Blow" => hair(o, x, &[(0.0, 0.0), (-1.0, 7.0), (-4.0, 11.0), (-6.0, 12.0)]),
+                    "Comb" => hair(o, x, &[(0.0, 0.0), (1.0, 6.0), (4.0, 10.0), (7.0, 12.0)]),
+                    "Curl" => hair(o, x, &[(0.0, 0.0), (-2.5, 4.0), (2.5, 8.0), (-2.5, 12.0), (2.0, 16.0)]),
+                    "Separate" => hair(o, x, &[(0.0, 0.0), (out, 7.0), (out * 4.5, 15.0)]),
+                    "Stretch" => hair(o, x, &[(0.0, 0.0), (0.0, 9.0), (0.0, [12.0, 20.0, 12.0][i])]),
+                    "Root Puff" => hair(o, x, &[(0.0, 0.0), (0.5, 8.0), (3.0, 12.0), (7.0, 9.0), (8.0, 4.0)]),
+                    "Smooth Guides" => hair(o, x, &[(0.0, 0.0), (0.0, 8.0), (0.0, 16.0)]),
+                    "Move Guides" => hair(o, x, &[(0.0, 0.0), (0.5, 7.0), (3.0, 14.0)]),
+                    _ if i < 2 => hair(o, x, &[(0.0, 0.0), (0.0, 8.0), (2.0, 15.0)]),
+                    _ => {}
+                }
+            }
+            match b {
+                "Blow" => [4.0, 8.0, 12.0].into_iter().for_each(|y| o.line(&[(28.0, y), (20.0, y)], WHITE, 1.3)),
+                "Comb" => {
+                    o.line(&[(8.0, 4.0), (26.0, 4.0)], WHITE, 2.2);
+                    (0..5).for_each(|i| o.line(&[(9.0 + i as f32 * 4.0, 4.0), (9.0 + i as f32 * 4.0, 9.0)], WHITE, 1.2));
+                }
+                "Stretch" => o.arrow((26.0, 20.0), (26.0, 4.0), WHITE),
+                "Separate" => {
+                    o.arrow((13.0, 5.0), (4.0, 5.0), WHITE);
+                    o.arrow((18.0, 5.0), (27.0, 5.0), WHITE);
+                }
+                "Move Guides" => o.arrow((12.0, 5.0), (26.0, 5.0), WHITE),
+                "Sketch Guides" => {
+                    let l = smooth(&[(22.0, 25.0), (22.5, 17.0), (26.0, 9.0)]);
+                    o.line(&l, WHITE, 1.4);
+                    o.dot((26.0, 9.0), WHITE);
+                }
+                _ => {}
+            }
+        }
+        "Smooth Particles" | "Smudge Particles" | "Move Particles" | "Pinch Particles" | "Tangent Pinch" | "Spin Particles" | "Flatten Particles" | "Size" | "Dissolve" | "Particle Paint" => {
+            for i in 0..19 {
+                let t = i as f32;
+                let (a, r) = (t * 2.4, t.sqrt() * 2.9);
+                let (x, y) = (a.cos() * r, a.sin() * r);
+                let (x, y) = match b {
+                    "Pinch Particles" => (x * 0.55, y * 0.55),
+                    "Tangent Pinch" => (x * 1.1, y * 0.25),
+                    "Flatten Particles" => (x, y * 0.3 + 5.0),
+                    "Smudge Particles" | "Move Particles" => (x * 0.8 + y * 0.3, y * 0.7 + 3.0),
+                    _ => (x, y),
+                };
+                let size = if b == "Size" { 0.7 + t * 0.12 } else { 1.3 };
+                let c = if b == "Dissolve" { GREEN.gamma_multiply(1.0 - t / 20.0) } else { GREEN };
+                o.disc((16.0 + x, 16.0 + y), size, c);
+            }
+            match b {
+                "Smudge Particles" => o.arrow((6.0, 6.0), (26.0, 6.0), WHITE),
+                "Move Particles" => o.arrow((16.0, 19.0), (27.0, 4.0), WHITE),
+                "Pinch Particles" => {
+                    o.arrow((2.0, 16.0), (9.0, 16.0), WHITE);
+                    o.arrow((30.0, 16.0), (23.0, 16.0), WHITE);
+                }
+                "Tangent Pinch" => {
+                    o.arrow((16.0, 4.0), (16.0, 11.0), WHITE);
+                    o.arrow((16.0, 28.0), (16.0, 21.0), WHITE);
+                }
+                "Spin Particles" => o.swing((16.0, 16.0), (13.0, 13.0), 3.4, 5.6, WHITE),
+                "Flatten Particles" => o.arrow((16.0, 4.0), (16.0, 14.0), WHITE),
+                "Particle Paint" => {
+                    o.line(&[(29.0, 3.0), (21.0, 13.0)], hex(0xc89a5a), 3.2);
+                    o.poly(&[(19.0, 11.5), (23.0, 15.0), (17.0, 21.0)], WHITE);
+                }
+                _ => {}
+            }
+        }
         _ => return None,
     }
     Some(())
@@ -1742,6 +1857,7 @@ pub fn stand_in(name: &str) -> &str {
         "Subdivide Polygons..." => "Subdivide SDS",
         "Boolean CSG..." => "Boolean Subtract",
         "Retopo Sketch" => "Sketch",
+        "Create Guides" | "Edit Guides" | "Tack Guides" => "Hair Guide",
         n => n,
     }
 }

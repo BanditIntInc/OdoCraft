@@ -240,6 +240,24 @@ pub fn art(p: &Painter, c: Pos2, name: &str, k: f32, dim: bool) -> bool {
                 p.circle_filled(c + d * 11.0 * k, 1.2 * k, tone(PALE));
             }
         }
+        "grass" | "fur" | "longhair" | "feather" => {
+            let n = if name == "feather" { 3 } else { 7 };
+            for i in 0..n {
+                let x = -9.0 + 18.0 * i as f32 / (n - 1) as f32;
+                let (h, d) = match name {
+                    "grass" => ([12.0, 16.0, 11.0, 17.0, 13.0, 15.0, 10.0][i], [-3.0, 1.0, -1.0, 2.0, 4.0, -2.0, 3.0][i]),
+                    "fur" => (7.0, 3.5),
+                    "longhair" => (17.0, 2.0),
+                    _ => (16.0, 3.0),
+                };
+                let col = if name == "grass" { hex(0x58b848) } else if name == "feather" { PALE } else { hex(0xc89a68) };
+                line(&[(x, 9.0), (x + d * 0.3, 9.0 - h * 0.6), (x + d, 9.0 - h)], if name == "feather" { 4.0 } else { 1.6 }, col);
+                if name == "feather" {
+                    line(&[(x, 9.0), (x + d * 0.3, 9.0 - h * 0.6), (x + d, 9.0 - h)], 0.9, hex(0x404040));
+                }
+            }
+            line(&[(-11.0, 10.0), (11.0, 10.0)], 1.6, hex(0xa0a8b0));
+        }
         "noise" => {
             for i in 0..18 {
                 let a = i as f32 * 2.4;
@@ -734,7 +752,7 @@ impl App {
             }
             "tips" | "tips2" => self.tips(ui, if w == "tips" { 6 } else { 2 }),
             "maps" => {
-                let l: Vec<String> = self.scene.mesh().map(|m| m.maps.iter().map(|k| k.name.clone()).collect()).unwrap_or_default();
+                let l: Vec<String> = self.scene.mesh().map(|m| crate::wool::plain_maps(m)).unwrap_or_default();
                 let now = if l.contains(&self.paint.map) { self.paint.map.clone() } else { "(none)".into() };
                 egui::ComboBox::from_id_salt("maps").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
                     for n in l {
@@ -752,6 +770,7 @@ impl App {
                 });
             }
             "rename" => self.rename_form(ui),
+            "comb" | "lift2" | "guidecolor" => self.comb_form(ui, if w == "lift2" { "lift" } else { w }),
             "bench" => self.bench(ui),
             _ => {}
         }
@@ -881,7 +900,7 @@ pub fn groove(ui: &mut Ui) {
     ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, hex(0x303030)));
     ui.painter().hline(r.x_range(), r.center().y + 1.0, Stroke::new(1.0, hex(0x6a6a6a)));
 }
-/// A setting that cannot be changed yet, with the value the original starts with.
+/// A setting that cannot be changed yet, with its starting value.
 pub fn dead_field(ui: &mut Ui, label: &str, value: &str, list: bool) {
     let (r, resp) = if label.is_empty() { ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover()) } else { crate::props::line(ui, label, 18.0, true) };
     let r = crate::props::after_ring(ui, r);

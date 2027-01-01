@@ -106,7 +106,7 @@ fn corners_hold_more() {
 #[test]
 fn arrays() {
     let mut a = cube();
-    // The start of the original: two by one by two, a metre apart.
+    // The starting values: two by one by two, a metre apart.
     with(&mut a, Cmd::Tool(Kind::Array), &[]);
     assert_eq!(faces(&a), 24);
     let (lo, hi) = a.scene.mesh().unwrap().bounds_all().unwrap();

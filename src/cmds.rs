@@ -347,7 +347,10 @@ impl App {
         eye.wide = if wide == 4 { 0 } else { wide };
         eye.apart = self.apart;
         let ctx = self.ctx.clone();
-        self.job = Some(Job::start(&s, eye, move || ctx.request_repaint()));
+        match Job::start(&s, eye, move || ctx.request_repaint()) {
+            Ok(j) => self.job = Some(j),
+            Err(e) => return self.warn(e),
+        }
         self.job_tex = None;
         self.show_render = true;
     }
@@ -357,7 +360,14 @@ impl App {
         s.go_to(q.now);
         let eye = Self::eye_of(&s).unwrap_or_else(|| self.view_eye());
         let ctx = self.ctx.clone();
-        self.job = Some(Job::start(&s, eye, move || ctx.request_repaint()));
+        match Job::start(&s, eye, move || ctx.request_repaint()) {
+            Ok(j) => self.job = Some(j),
+            Err(e) => {
+                // Otherwise the picture from before would be saved as this frame.
+                self.seq = None;
+                return self.warn(e);
+            }
+        }
         self.job_tex = None;
         self.show_render = true;
     }
@@ -369,6 +379,7 @@ impl App {
     /// Things that go on by themselves: playing, and rendering frame after frame.
     pub fn tick(&mut self, dt: f32) {
         self.fuse_all();
+        self.scene.settle_dust();
         if self.playing {
             let t = self.scene.time;
             let (a, b) = t.view();
@@ -996,7 +1007,11 @@ impl App {
                         _ => 0..9,
                     };
                     i.key(t, r, e);
-                    let more = matches!(i.what, What::Light(_) | What::Camera(_));
+                    let more = match &i.what {
+                        What::Light(_) | What::Camera(_) => true,
+                        What::Grains(g) => g.p.has("rate"),
+                        _ => false,
+                    };
                     if w == 0 && more {
                         i.key(t, 10..11, e);
                     }

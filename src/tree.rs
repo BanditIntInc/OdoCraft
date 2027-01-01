@@ -19,7 +19,7 @@ const LAMP: u32 = 1 << 30;
 const HIGH: f32 = 18.0;
 
 pub struct Tree {
-    open: HashSet<u32>,
+    pub open: HashSet<u32>,
     view: usize,
     filter: usize,
     find: Option<String>,
@@ -104,6 +104,12 @@ fn mark(p: &Painter, c: Pos2, s: &Scene, l: &Layer) {
             }
             p.rect_stroke(square, 1.0, edge, StrokeKind::Middle);
         }
+        Kind::Fur(_) => {
+            for (x, d) in [(-4.5, -2.0), (-1.5, -0.6), (1.5, 0.8), (4.5, 2.2)] {
+                p.add(Shape::line(vec![c + vec2(x, 5.5), c + vec2(x + d * 0.4, 0.0), c + vec2(x + d, -5.5)], Stroke::new(1.7, hex(0xc89868))));
+            }
+            p.hline(square.x_range(), c.y + 6.0, Stroke::new(1.4, hex(0x202428)));
+        }
         Kind::Pattern(_) => {
             p.rect(square, 1.0, hex(0xe4e4e4), edge, StrokeKind::Middle);
             for d in [vec2(-2.75, -2.75), vec2(2.75, 2.75)] {
@@ -158,7 +164,7 @@ impl App {
             let n = l.iter().position(|l| matches!(l.kind, Kind::Shader(_) | Kind::Output(_))).unwrap_or(l.len());
             n.checked_sub(1).map(|n| l[n].id)
         };
-        let special = matches!(kind, Kind::Shader(_) | Kind::Group { .. } | Kind::Material { .. });
+        let special = matches!(kind, Kind::Shader(_) | Kind::Group { .. } | Kind::Material { .. } | Kind::Fur(_));
         let (up, above) = if matches!(kind, Kind::Output(_)) {
             (RENDER, None)
         } else if self.focus == Focus::Env && !special {
@@ -303,6 +309,7 @@ impl App {
         plain(ui, "Group", Kind::Group { by: By::All, item: None });
         plain(ui, "Material", Kind::Material { of: None, own: Default::default() });
         plain(ui, "Shader", Kind::Shader(Shader::default()));
+        plain(ui, "Fur Material", Kind::Fur(Default::default()));
         ui.separator();
         let image = |p: usize| Kind::Image { pic: Some(p), low: 0.0, high: 1.0, alpha: 0 };
         ui.menu_button("Image Map", |ui| {
@@ -901,7 +908,7 @@ impl App {
                 Kind::Env => false,
                 // Outputs and shaders mean nothing in the surroundings, and outputs only count at the top.
                 Kind::Output(_) => up == RENDER || up == LIBRARY,
-                Kind::Shader(_) | Kind::Group { .. } | Kind::Material { .. } => up != ENV,
+                Kind::Shader(_) | Kind::Group { .. } | Kind::Material { .. } | Kind::Fur(_) => up != ENV,
                 _ => true,
             })
         };
@@ -1084,6 +1091,7 @@ pub fn form(ui: &mut Ui, was: &Scene, s: &mut Scene, id: u32, tab: &str) -> Opti
             note(ui, "Choose the output to look at in the Render window.");
         }
         Kind::Env => {}
+        Kind::Fur(f) => any |= crate::wool::fur_form(ui, f, was),
         Kind::Image { pic, low, high, alpha } => {
             heading(ui, "Image Map");
             let names: Vec<&str> = ["(none)"].into_iter().chain(was.images.iter().map(|i| i.name.as_str())).collect();

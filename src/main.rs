@@ -1,9 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A polygon and subdivision surface modeler.
+/// Tests may only use so much memory.
+#[cfg(test)]
+#[global_allocator]
+static MEMORY: cap::Capped = cap::Capped;
+
 mod align;
 mod anim;
 mod app;
 mod bvh;
+#[cfg(test)]
+mod cap;
 mod cmds;
 mod curve;
 mod deform;
@@ -16,6 +23,11 @@ mod extra;
 mod flat;
 mod forms;
 mod gl;
+mod comb;
+mod grains;
+mod hair;
+mod sand;
+mod wool;
 mod icons;
 mod io;
 mod kitdo;
@@ -62,6 +74,8 @@ mod tests8;
 mod tests9;
 #[cfg(test)]
 mod tests10;
+#[cfg(test)]
+mod tests11;
 mod tools;
 mod tree;
 mod ui;

@@ -27,7 +27,7 @@ pub const TEXT: Color32 = hex(0xcccccc);
 
 pub fn theme(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
-    // The original uses the plain font of Windows; it is read from this computer, not shipped along.
+    // The plain font of Windows; it is read from this computer, not shipped along.
     let mut f = egui::FontDefinitions::default();
     let usual = f.families[&egui::FontFamily::Proportional].clone();
     let dir = std::path::Path::new(&std::env::var_os("WINDIR").unwrap_or("C:/Windows".into())).join("Fonts");

@@ -1,5 +1,5 @@
 //! The time bar: ruler, range, transport buttons, the track with all keys, and the blocks below the
-//! view of the Animate layout. Places and sizes were measured in pictures of the original window.
+//! view of the Animate layout. Places and sizes are for a window 1913 wide and scale from there.
 use crate::anim::EASES;
 use crate::app::*;
 use crate::cmds::Ext;
@@ -257,7 +257,7 @@ impl App {
         self.range(ui, Rect::from_min_max(Pos2::new(all.left() + 4.0, all.top() + 33.0), Pos2::new(all.right() - 4.0, all.top() + 46.0)));
         let y = all.top() + 51.0;
         p.hline(all.x_range(), y + 0.5, Stroke::new(1.0, LIGHT));
-        // The original's row is 955 wide and stands in the middle.
+        // The row is 955 wide and stands in the middle.
         let k = (all.width() / 963.0).min(1.0);
         let left = all.left() + ((all.width() - 955.0) * 0.5).max(4.0);
         let x = |v: f32| left + (v - 144.0) * k;
@@ -285,7 +285,7 @@ impl App {
             self.deck_do(n);
         }
     }
-    /// The row from the list of automatic keys to the buttons for keys. `at` gives places in the original's units.
+    /// The row from the list of automatic keys to the buttons for keys. `at` turns places in the row's own units into places on the screen.
     fn transport(&mut self, ui: &mut Ui, at: &dyn Fn(f32, f32) -> Rect, one_row: bool) {
         // The same buttons stand a little closer in the single row.
         let o = |a: f32, b: f32, c: f32, d: f32| if one_row { at(a, b) } else { at(c, d) };
@@ -522,7 +522,7 @@ impl App {
         let p = ui.painter().clone();
         p.hline(all.x_range(), all.top() + 3.5, Stroke::new(1.0, LIGHT));
         let (a, b, t) = (all.left() + 4.0, all.right() - 4.0, all.top());
-        // Everything was measured in a window 1913 wide.
+        // The sizes are meant for a window 1913 wide.
         let cell = a + (183.0 * (all.width() / 1913.0).sqrt()).max(150.0);
         let s = self.scale(cell, b - 15.0);
         self.track(ui, Rect::from_min_max(Pos2::new(a, t + 7.0), Pos2::new(b, t + 52.0)), &s, cell);

@@ -43,7 +43,7 @@ fn put(s: &mut Scene, kind: Kind, up: u32, above: Option<u32>, effect: &str) -> 
 fn new_scene_has_the_usual_layers() {
     let s = Scene::start();
     let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
-    assert_eq!(l, ["Alpha Output", "Final Color Output", "Base Shader", "Base Material"], "the same four as in the original, from top to bottom");
+    assert_eq!(l, ["Alpha Output", "Final Color Output", "Base Shader", "Base Material"], "the four of a new scene, from top to bottom");
     let e: Vec<&str> = s.kids(RENDER).rev().map(|l| effect_name(&l.effect)).collect();
     assert_eq!(e, ["Alpha", "Final Color", "Full Shading", "(all)"]);
     assert_eq!(s.kids(ENV).count(), 1);
@@ -299,16 +299,42 @@ fn old_files_get_their_layers() {
     assert_eq!(d.layers[0].opacity, 1.0);
 }
 
+#[test]
+fn render_budget_refuses_huge_outputs() {
+    // The default two outputs at the largest size fit; fifty outputs at that size do not.
+    assert!(crate::render::within_budget(8192, 8192, 2));
+    assert!(!crate::render::within_budget(8192, 8192, 50));
+}
 /// Follows light for a few rounds and gives back the job when it is done.
 fn job(s: &Scene) -> crate::render::Job {
     let eye = crate::render::Eye { at: Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)), cam: Camera::default(), wide: 0, apart: 0.0 };
-    let j = crate::render::Job::start(s, eye, || {});
+    let j = crate::render::Job::start(s, eye, || {}).unwrap();
     let t = std::time::Instant::now();
     while !j.shared.finished.load(Relaxed) {
         assert!(t.elapsed().as_secs() < 60, "takes too long");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     j
+}
+/// A frame that is refused ends the series; the picture from before is not saved in its place.
+#[test]
+fn a_refused_frame_ends_the_series() {
+    let mut a = cube();
+    a.scene = small();
+    a.job = Some(job(&a.scene));
+    (a.scene.render.w, a.scene.render.h) = (8192, 8192);
+    for _ in 0..50 {
+        put(&mut a.scene, Kind::Output(Output::default()), RENDER, None, "shade.color");
+    }
+    let dir = std::env::temp_dir().join(format!("odocraft-series-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    a.start_seq(dir.clone());
+    (0..3).for_each(|_| a.tick(0.1));
+    let made = std::fs::read_dir(&dir).unwrap().count();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(made, 0, "no old picture is saved as a frame");
+    assert!(a.seq.is_none());
+    assert!(a.note.0.contains("too large"), "{}", a.note.0);
 }
 fn mid(j: &crate::render::Job, which: usize) -> [u8; 3] {
     let (p, w, h) = (j.picture(which), j.shared.w, j.shared.h);
@@ -541,35 +567,28 @@ fn everything_shows_its_form() {
 }
 
 #[test]
-fn original_scenes_keep_their_trees() {
-    let root = std::path::Path::new(r"C:\Program Files\Modo17.0v6\modo");
-    if !root.exists() {
+fn sample_scenes_keep_their_trees() {
+    let all = crate::tests::samples(&["lxo", "lxl", "lxp"]);
+    if all.is_empty() {
         return;
     }
-    let mut todo = vec![root.to_path_buf()];
     let (mut groups, mut files, mut nested, mut images) = (0, 0, 0, 0);
-    while let Some(d) = todo.pop() {
-        for f in std::fs::read_dir(d).into_iter().flatten().flatten().map(|f| f.path()) {
-            if f.is_dir() {
-                todo.push(f);
-            } else if f.extension().is_some_and(|e| ["lxo", "lxl", "lxp"].contains(&e.to_string_lossy().to_lowercase().as_str())) {
-                let Ok((s, _)) = crate::io::open(&f) else { continue };
-                files += 1;
-                let mut t = s.clone();
-                t.check_layers();
-                t.settle();
-                assert_eq!(t.layers, s.layers, "{f:?} comes in sound");
-                let group = |l: &&Layer| matches!(l.kind, Kind::Group { .. });
-                groups += s.layers.iter().filter(group).count();
-                nested += s.layers.iter().filter(group).filter(|l| s.layer(l.up).is_some()).count();
-                images += s.layers.iter().filter(|l| matches!(l.kind, Kind::Image { .. })).count();
-                assert!(!s.outputs().is_empty(), "{f:?} can be rendered");
-                if f.file_name().unwrap().to_string_lossy() == "Fusion Dmo-M bisectSimple.lxo" {
-                    let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
-                    assert_eq!(l.len(), 9, "{l:?}");
-                    assert_eq!((l[2].as_str(), l[8].as_str()), ("Base Shader", "Base Material"));
-                }
-            }
+    for f in all {
+        let Ok((s, _)) = crate::io::open(&f) else { continue };
+        files += 1;
+        let mut t = s.clone();
+        t.check_layers();
+        t.settle();
+        assert_eq!(t.layers, s.layers, "{f:?} comes in sound");
+        let group = |l: &&Layer| matches!(l.kind, Kind::Group { .. });
+        groups += s.layers.iter().filter(group).count();
+        nested += s.layers.iter().filter(group).filter(|l| s.layer(l.up).is_some()).count();
+        images += s.layers.iter().filter(|l| matches!(l.kind, Kind::Image { .. })).count();
+        assert!(!s.outputs().is_empty(), "{f:?} can be rendered");
+        if f.to_string_lossy().ends_with("bisectSimple.lxo") {
+            let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
+            assert_eq!(l.len(), 9, "{l:?}");
+            assert_eq!((l[2].as_str(), l[8].as_str()), ("Base Shader", "Base Material"));
         }
     }
     println!("{files} files, {groups} groups, {nested} nested, {images} image maps");
