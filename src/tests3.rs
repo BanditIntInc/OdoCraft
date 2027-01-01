@@ -8,7 +8,7 @@ use crate::scene::*;
 use crate::shelf::{LeftTab, Shelf, buttons};
 use crate::tools::{Kind, Val};
 use eframe::egui::{Key, Modifiers};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use std::collections::BTreeMap;
 
 fn fresh(demo: &str) -> App {
@@ -335,6 +335,38 @@ fn painting() {
         assert!(p.app.scene.tex_of(p.mesh().polys[0].mat as usize).is_some());
         assert!(p.mesh().has_uv());
     }
+}
+
+#[test]
+fn dots_visit_only_the_clip() {
+    // A triangle of a floor tiled 50 times: 50000 dots wide, so it is skipped when nothing clips it.
+    let uv = [Vec2::new(0.0, 0.0), Vec2::new(50.0, 0.0), Vec2::new(0.0, 50.0)];
+    let p = [Vec3::ZERO, Vec3::X, Vec3::Y];
+    let mut all = 0;
+    crate::paint::dots(uv, p, 1000, 1000, None, |_, _| all += 1);
+    assert_eq!(all, 0, "an unclipped triangle this big is still skipped");
+    let mut n = 0;
+    crate::paint::dots(uv, p, 1000, 1000, Some((Vec2::new(100.0, 100.0), Vec2::new(200.0, 200.0))), |_, _| n += 1);
+    assert!((100 * 100..=101 * 101).contains(&n), "{n} dots for a 100 x 100 clip");
+}
+
+#[test]
+fn colour_dabs_keep_the_picture() {
+    let mut p = Play::new();
+    p.app.demo("unit=cube,drop,shelf=Paint");
+    p.app.fit(None);
+    p.step(vec![], Modifiers::NONE);
+    p.app.left = LeftTab::Paint;
+    p.app.paint.tex_size = 512;
+    p.app.paint.brush = Some(Brush::Paint);
+    p.app.paint.hard = 0.9;
+    p.app.paint.strength = 1.0;
+    let (a, c) = (Vec3::new(-0.2, 0.0, 0.5), Vec3::new(0.2, 0.0, 0.5));
+    p.stroke(a, c);
+    let before = std::sync::Arc::as_ptr(&p.app.scene.images[0].px);
+    // Nothing else holds the picture, so painting on it changes it in place.
+    p.stroke(c, a);
+    assert_eq!(std::sync::Arc::as_ptr(&p.app.scene.images[0].px), before, "a stroke copied the whole picture");
 }
 
 #[test]

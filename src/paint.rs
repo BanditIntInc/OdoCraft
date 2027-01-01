@@ -164,15 +164,25 @@ pub fn dab(m: &mut Mesh, t: &Topo, b: Brush, c: Vec3, n: Vec3, r: f32, d: Vec3, 
 }
 
 /// Visits every dot of a picture that a triangle covers, and the ones just beside it.
-fn dots(uv: [Vec2; 3], p: [Vec3; 3], w: i32, h: i32, mut f: impl FnMut(u32, Vec3)) {
+/// With a `clip` (in dots) only the dots inside it are visited.
+pub(crate) fn dots(uv: [Vec2; 3], p: [Vec3; 3], w: i32, h: i32, clip: Option<(Vec2, Vec2)>, mut f: impl FnMut(u32, Vec3)) {
     let q = uv.map(|u| Vec2::new(u.x * w as f32, (1.0 - u.y) * h as f32));
     let area = (q[1] - q[0]).perp_dot(q[2] - q[0]);
     if !area.is_finite() || area.abs() < 1e-9 {
         return;
     }
-    let (lo, hi) = (q[0].min(q[1]).min(q[2]) - 1.5, q[0].max(q[1]).max(q[2]) + 1.5);
-    if (hi - lo).max_element() > 40000.0 {
-        return;
+    let (mut lo, mut hi) = (q[0].min(q[1]).min(q[2]) - 1.5, q[0].max(q[1]).max(q[2]) + 1.5);
+    match clip {
+        // A brush only visits the dots it reaches, however large the triangle is.
+        Some((a, b)) => {
+            lo = lo.max(a);
+            hi = hi.min(b);
+            if lo.x > hi.x || lo.y > hi.y {
+                return;
+            }
+        }
+        None if (hi - lo).max_element() > 40000.0 => return,
+        None => {}
     }
     // One dot beyond the rim avoids light seams.
     let len = |a: usize, b: usize| (q[a] - q[b]).length();
@@ -189,6 +199,34 @@ fn dots(uv: [Vec2; 3], p: [Vec3; 3], w: i32, h: i32, mut f: impl FnMut(u32, Vec3
             f((y.rem_euclid(h) * w + x.rem_euclid(w)) as u32, p[0] * a + p[1] * b + p[2] * g);
         }
     }
+}
+
+/// The texel rectangle that holds every dot of a triangle within `r` of `c`, or None when the triangle has no area in space.
+fn reach(uv: [Vec2; 3], p: [Vec3; 3], w: i32, h: i32, c: Vec3, r: f32) -> Option<(Vec2, Vec2)> {
+    let n = (p[1] - p[0]).cross(p[2] - p[0]);
+    let len = n.length();
+    if !len.is_finite() || len < 1e-9 {
+        return None;
+    }
+    let q = uv.map(|u| Vec2::new(u.x * w as f32, (1.0 - u.y) * h as f32));
+    // Weight of corner i at a place, linear over the surface. Within `r` of `c` it can differ from its value at `c`
+    // by at most the length of the opposite edge times `r` over the height of the triangle.
+    let weight = |i: usize, y: Vec3| (p[(i + 1) % 3] - y).cross(p[(i + 2) % 3] - y).dot(n) / (len * len);
+    let span = |i: usize| {
+        let m = weight(i, c);
+        let e = (p[(i + 2) % 3] - p[(i + 1) % 3]).length() * r / len;
+        (m - e, m + e)
+    };
+    let ((a0, a1), (b0, b1)) = (span(0), span(1));
+    let (mut lo, mut hi) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
+    for a in [a0, a1] {
+        for b in [b0, b1] {
+            let x = q[0] * a + q[1] * b + q[2] * (1.0 - a - b);
+            lo = lo.min(x);
+            hi = hi.max(x);
+        }
+    }
+    Some((lo - 1.5, hi + 1.5))
 }
 
 fn rgb(p: &[u8], i: u32) -> Vec3 {
@@ -332,7 +370,7 @@ impl App {
         for (t, uv) in d.uv.iter().enumerate() {
             let p = d.poly[t] as usize;
             if on[p] && mats[m.polys[p].mat as usize] {
-                dots(*uv, d.tris[t].map(|v| d.pos[v as usize]), w, h, |i, q| {
+                dots(*uv, d.tris[t].map(|v| d.pos[v as usize]), w, h, None, |i, q| {
                     let c = match fade {
                         None => a,
                         Some((s, e)) => a.lerp(b, ((q - s).dot(e - s) / (e - s).length_squared()).clamp(0.0, 1.0)),
@@ -414,7 +452,7 @@ impl App {
             if !mats[m.polys[d.poly[t] as usize].mat as usize] || d.uv.is_empty() || (p[1] - p[0]).cross(p[2] - p[0]).dot(look) > 0.0 {
                 continue;
             }
-            dots(d.uv[t], p, w, h, |i, q| {
+            dots(d.uv[t], p, w, h, reach(d.uv[t], p, w, h, c, r), |i, q| {
                 let k = fall(q.distance(c) / r, self.paint.hard);
                 if k > 0.0 {
                     let e = cover.entry(i).or_default();
@@ -428,8 +466,8 @@ impl App {
         let k = self.paint.stroke.as_mut().unwrap();
         let power = self.paint.strength;
         let color = if b == Brush::Eraser { ground } else { Vec3::from(self.paint.color) };
-        let old = pic.px.clone();
-        let px = Arc::make_mut(&mut pic.px);
+        // Every read comes from the picture as it was before this dab; the writes wait until the reads are done.
+        let old = &pic.px;
         let around = |i: u32| {
             let (x, y) = (i as i32 % w, i as i32 / w);
             let mut s = Vec3::ZERO;
@@ -441,6 +479,7 @@ impl App {
         let sum: f32 = cover.values().sum();
         let mean = cover.iter().map(|(i, w)| rgb(&old, *i) * *w).sum::<Vec3>() / sum;
         let drag = k.smear.unwrap_or(mean);
+        let mut writes = Vec::with_capacity(cover.len());
         for (i, f) in &cover {
             let c = rgb(&old, *i);
             let new = match b {
@@ -456,7 +495,12 @@ impl App {
                     (Vec3::new(e.0[0] as f32, e.0[1] as f32, e.0[2] as f32) / 255.0).lerp(color, e.1)
                 }
             };
-            put(px, *i, new);
+            writes.push((*i, new));
+        }
+        // The picture is copied only now, and only when an undo step still holds it.
+        let px = Arc::make_mut(&mut pic.px);
+        for (i, new) in writes {
+            put(px, i, new);
         }
         k.smear = Some(drag.lerp(mean, 0.3));
     }
