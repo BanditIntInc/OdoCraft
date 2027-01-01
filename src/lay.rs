@@ -399,7 +399,7 @@ impl App {
             (s.render.w, s.render.h) = (w, h);
             let ctx = self.ctx.clone();
             let old = self.live.take().and_then(|l| l.tex);
-            self.live = Some(Live { key, job: Job::start(&s, self.eye(), move || ctx.request_repaint()), tex: old.map(|t| (0, t.1)), secs: None });
+            self.live = Job::start(&s, self.eye(), move || ctx.request_repaint()).ok().map(|job| Live { key, job, tex: old.map(|t| (0, t.1)), secs: None });
         }
         let mut state = ("Paused", String::new(), 0.0, 0);
         let mut outs = vec![];

@@ -522,6 +522,110 @@ fn files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[test]
+fn hostile_picture_sizes_get_a_placeholder() {
+    let dir = std::env::temp_dir().join(format!("odocraft-pic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = scene::Scene::start();
+    for size in [32768, 65535] {
+        s.images = vec![scene::Picture { name: "Huge".into(), w: size, h: size, px: std::sync::Arc::new(vec![]) }];
+        let p = dir.join("huge.mcraft");
+        io::save_scene(&p, &s).unwrap();
+        let (r, _) = io::open(&p).unwrap();
+        assert_eq!((r.images[0].w, r.images[0].h, r.images[0].px.len()), (1, 1, 4));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Large textures are ordinary work, not damage.
+#[test]
+fn large_textures_have_room() {
+    for (w, h) in [(8192, 8192), (16384, 8192), (16384, 16384)] {
+        assert!(scene::dot_bytes(w, h).is_some(), "{w} x {h}");
+    }
+    for (w, h) in [(32768, 32768), (65535, 65535), (u32::MAX, u32::MAX)] {
+        assert!(scene::dot_bytes(w, h).is_none(), "{w} x {h}");
+    }
+}
+
+#[test]
+fn hostile_picture_length_is_refused() {
+    let dir = std::env::temp_dir().join(format!("odocraft-pic2-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = scene::Scene::start();
+    s.images = vec![scene::Picture::plain("Dot", 1, [255, 0, 0])];
+    let p = dir.join("long.mcraft");
+    io::save_scene(&p, &s).unwrap();
+    let mut t: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    t["scene"]["images"][0]["px"][0] = serde_json::json!(usize::MAX);
+    std::fs::write(&p, t.to_string()).unwrap();
+    assert!(io::open(&p).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// CRC-32 as PNG chunks use it.
+fn png_crc(d: &[u8]) -> u32 {
+    let mut c = !0u32;
+    for b in d {
+        c ^= *b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+        }
+    }
+    !c
+}
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut o = (data.len() as u32).to_be_bytes().to_vec();
+    o.extend_from_slice(kind);
+    o.extend_from_slice(data);
+    let crc = png_crc(&o[4..]);
+    o.extend_from_slice(&crc.to_be_bytes());
+    o
+}
+
+#[test]
+fn huge_png_header_is_refused_before_decoding() {
+    let mut head = vec![];
+    head.extend_from_slice(&(1u32 << 20).to_be_bytes());
+    head.extend_from_slice(&(1u32 << 20).to_be_bytes());
+    head.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend(png_chunk(b"IHDR", &head));
+    png.extend(png_chunk(b"IDAT", &[]));
+    png.extend(png_chunk(b"IEND", &[]));
+    assert_eq!(io::read_png(&png).unwrap_err(), "The picture is too large");
+}
+
+#[test]
+fn replicas_are_trimmed_to_the_polygon_limit() {
+    let mut s = scene::Scene::start();
+    let id = s.active().unwrap();
+    let c = cube();
+    let polys = c.polys.len();
+    s.set_mesh(id, c);
+    let r = s.add("Copies", scene::What::Replica(id, std::sync::Arc::new(vec![glam::Mat4::IDENTITY; 1_000_000])));
+    let s = io::sound(s);
+    let kept = match &s.get(r).unwrap().what {
+        scene::What::Replica(_, at) => at.len(),
+        _ => panic!("not a replicator"),
+    };
+    assert_eq!(kept, crate::dup::LIMIT / polys);
+}
+
+#[test]
+fn weight_maps_are_bounded() {
+    let mut maps: Vec<VMap> = vec![];
+    for i in 0..100 {
+        let name = format!("W{i}");
+        if scene::room_for_map(&maps, &name, 1 << 20) {
+            maps.push(VMap { name, val: vec![] });
+        }
+    }
+    // With a million points only 64 maps fit.
+    assert_eq!(maps.len(), 64);
+    assert!(!scene::room_for_map(&maps, "W0", 1), "names are not repeated");
+}
+
 /// Every file with one of these endings in the folder that `ODOCRAFT_SAMPLES` names and the folders in it.
 /// Nothing when it is not set; the tests that need sample scenes then have nothing to check.
 pub fn samples(ends: &[&str]) -> Vec<std::path::PathBuf> {

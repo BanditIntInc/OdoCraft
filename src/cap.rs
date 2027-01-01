@@ -10,13 +10,11 @@ static PEAK: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Capped;
 
-/// Books `n` bytes. False when that would be too much.
+/// Books `n` bytes. False when that would be too much; then nothing is booked, not even for a moment,
+/// since other tests that ask at the same time would be refused as well.
 fn take(n: usize) -> bool {
-    let now = HELD.fetch_add(n, Relaxed).saturating_add(n);
-    if now > MOST {
-        HELD.fetch_sub(n, Relaxed);
-        return false;
-    }
+    let Ok(was) = HELD.try_update(Relaxed, Relaxed, |h| h.checked_add(n).filter(|s| *s <= MOST)) else { return false };
+    let now = was + n;
     if now > PEAK.load(Relaxed) {
         PEAK.fetch_max(now, Relaxed);
     }
@@ -73,4 +71,15 @@ fn memory_has_a_limit() {
     assert!(v.try_reserve_exact(MOST + 1).is_err());
     assert!(v.try_reserve_exact(1 << 20).is_ok());
     assert!(peak() >= 1 << 20 && peak() <= MOST);
+}
+
+#[test]
+fn a_refused_request_leaves_others_alone() {
+    std::thread::scope(|s| {
+        let small = s.spawn(|| (0..200_000).all(|i| Vec::<u8>::new().try_reserve_exact(8 + i % 64).is_ok()));
+        while !small.is_finished() {
+            assert!(Vec::<u8>::new().try_reserve_exact(MOST + 1).is_err());
+        }
+        assert!(small.join().unwrap(), "a small request was refused because of a large one");
+    });
 }

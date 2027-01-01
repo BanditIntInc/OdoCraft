@@ -597,7 +597,7 @@ fn hair_shows_in_finished_pictures() {
     (a.scene.render.w, a.scene.render.h, a.scene.render.samples, a.scene.render.bounces) = (96, 64, 8, 1);
     let shot = |s: &Scene| {
         let eye = crate::render::Eye { at: Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)), cam: Camera::default(), wide: 0, apart: 0.0 };
-        let j = crate::render::Job::start(s, eye, || {});
+        let j = crate::render::Job::start(s, eye, || {}).unwrap();
         let t = std::time::Instant::now();
         while !j.shared.finished.load(Relaxed) {
             assert!(t.elapsed().as_secs() < 60, "takes too long");
@@ -643,7 +643,7 @@ fn hair_to_look_at() {
         let b = std::time::Instant::now();
         crate::render::ahead(&a.scene, Vec3::Y * 5.0, Vec3::NEG_Y);
         println!("{n}: {:?} to prepare", b.elapsed());
-        let j = crate::render::Job::start(&a.scene, crate::render::Eye { at, cam: Camera::default(), wide: 0, apart: 0.0 }, || {});
+        let j = crate::render::Job::start(&a.scene, crate::render::Eye { at, cam: Camera::default(), wide: 0, apart: 0.0 }, || {}).unwrap();
         while !j.shared.finished.load(Relaxed) {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

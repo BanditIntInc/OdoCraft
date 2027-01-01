@@ -299,16 +299,42 @@ fn old_files_get_their_layers() {
     assert_eq!(d.layers[0].opacity, 1.0);
 }
 
+#[test]
+fn render_budget_refuses_huge_outputs() {
+    // The default two outputs at the largest size fit; fifty outputs at that size do not.
+    assert!(crate::render::within_budget(8192, 8192, 2));
+    assert!(!crate::render::within_budget(8192, 8192, 50));
+}
 /// Follows light for a few rounds and gives back the job when it is done.
 fn job(s: &Scene) -> crate::render::Job {
     let eye = crate::render::Eye { at: Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)), cam: Camera::default(), wide: 0, apart: 0.0 };
-    let j = crate::render::Job::start(s, eye, || {});
+    let j = crate::render::Job::start(s, eye, || {}).unwrap();
     let t = std::time::Instant::now();
     while !j.shared.finished.load(Relaxed) {
         assert!(t.elapsed().as_secs() < 60, "takes too long");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     j
+}
+/// A frame that is refused ends the series; the picture from before is not saved in its place.
+#[test]
+fn a_refused_frame_ends_the_series() {
+    let mut a = cube();
+    a.scene = small();
+    a.job = Some(job(&a.scene));
+    (a.scene.render.w, a.scene.render.h) = (8192, 8192);
+    for _ in 0..50 {
+        put(&mut a.scene, Kind::Output(Output::default()), RENDER, None, "shade.color");
+    }
+    let dir = std::env::temp_dir().join(format!("odocraft-series-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    a.start_seq(dir.clone());
+    (0..3).for_each(|_| a.tick(0.1));
+    let made = std::fs::read_dir(&dir).unwrap().count();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(made, 0, "no old picture is saved as a frame");
+    assert!(a.seq.is_none());
+    assert!(a.note.0.contains("too large"), "{}", a.note.0);
 }
 fn mid(j: &crate::render::Job, which: usize) -> [u8; 3] {
     let (p, w, h) = (j.picture(which), j.shared.w, j.shared.h);

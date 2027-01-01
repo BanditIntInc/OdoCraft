@@ -55,16 +55,24 @@ pub fn save_scene(p: &Path, s: &Scene) -> Result<(), String> {
     write_safely(p, t.as_bytes())
 }
 /// Repairs what a damaged file may hold.
-fn sound(mut s: Scene) -> Scene {
+pub fn sound(mut s: Scene) -> Scene {
     if s.materials.is_empty() {
         s.materials.push(Material::default());
     }
     let n = s.materials.len();
     let k = s.images.len();
-    s.images.iter_mut().for_each(|i| {
-        std::sync::Arc::make_mut(&mut i.px).resize((i.w * i.h * 4) as usize, 255);
-    });
+    // A picture whose dots do not match its size, or are too many, is replaced by a white placeholder.
+    s.images.iter_mut().filter(|i| !i.sized()).for_each(|i| *i = Picture::plain(&i.name, 1, [255; 3]));
     s.materials.iter_mut().filter(|m| m.tex.is_some_and(|t| t >= k)).for_each(|m| m.tex = None);
+    let polys: Vec<(u32, usize)> = s.items.iter().map(|i| (i.id, i.mesh().map_or(0, |m| m.polys.len()))).collect();
+    for i in &mut s.items {
+        if let What::Replica(of, at) = &mut i.what {
+            let keep = places_kept(at.len(), polys.iter().find(|p| p.0 == *of).map_or(0, |p| p.1));
+            if keep < at.len() {
+                std::sync::Arc::make_mut(at).truncate(keep);
+            }
+        }
+    }
     s.check_layers();
     s.settle();
     for i in &mut s.items {
@@ -400,7 +408,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                         }
                         l.uv.push((v, if one { p.and_then(|p| l.kept.get(p as usize).copied().flatten()).or(Some(u32::MAX)) } else { None }, glam::Vec2::new(x, y)));
                     }
-                } else if kind == b"WGHT" && dim == 1 && !one {
+                } else if kind == b"WGHT" && dim == 1 && !one && room_for_map(&l.mesh.maps, &name, n as usize) {
                     let mut k = VMap { name, val: vec![0.0; n as usize] };
                     while let (Some(v), Some(x)) = (c.vx(), c.f32()) {
                         if let Some(o) = k.val.get_mut(v as usize) {
@@ -1225,6 +1233,10 @@ pub fn read_png(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut d = png::Decoder::new(std::io::Cursor::new(data));
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().map_err(|e| e.to_string())?;
+    // The size comes from the file, so it is checked before anything is allocated for it.
+    if dot_bytes(r.info().width, r.info().height).is_none() {
+        return Err("The picture is too large".into());
+    }
     let mut buf = vec![0; r.output_buffer_size().ok_or("The picture is too large")?];
     let i = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
     buf.truncate(i.buffer_size());

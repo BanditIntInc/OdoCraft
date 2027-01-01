@@ -19,7 +19,7 @@ pub const MAKE: &[&str] = &["Geometry", "Instances", "Replicator", "Move Existin
 /// Turn and shift of one copy.
 pub type Place = (Mat3, Vec3);
 
-const LIMIT: usize = 4_000_000;
+pub const LIMIT: usize = 4_000_000;
 
 // ---------------------------------------------------------------- the tab
 
