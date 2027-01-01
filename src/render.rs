@@ -761,7 +761,7 @@ fn outdated_pictures_do_not_pile_up() {
     let mut live: Option<Job> = None;
     for _ in 0..40 {
         // As when a slider is dragged: each new picture replaces the last one.
-        live = Some(Job::start(&s, eye(), || {}));
+        live = Some(Job::start(&s, eye(), || {}).unwrap());
         assert!(*BUSY.lock().unwrap() <= AT_ONCE);
     }
     let shared = live.as_ref().unwrap().shared.clone();

@@ -362,7 +362,11 @@ impl App {
         let ctx = self.ctx.clone();
         match Job::start(&s, eye, move || ctx.request_repaint()) {
             Ok(j) => self.job = Some(j),
-            Err(e) => return self.warn(e),
+            Err(e) => {
+                // Otherwise the picture from before would be saved as this frame.
+                self.seq = None;
+                return self.warn(e);
+            }
         }
         self.job_tex = None;
         self.show_render = true;

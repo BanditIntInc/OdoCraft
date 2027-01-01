@@ -120,8 +120,8 @@ pub enum What {
     Grains(Box<crate::grains::Grain>),
 }
 
-/// Largest picture kept, in bytes of dots: 8192 by 8192 at four bytes each.
-pub const PICTURE_BYTES: usize = 1 << 28;
+/// Largest picture kept, in bytes of dots: 16384 by 16384 at four bytes each.
+pub const PICTURE_BYTES: usize = 1 << 30;
 /// Bytes of the dots of a picture of this size, or None when it is too large to hold.
 pub fn dot_bytes(w: u32, h: u32) -> Option<usize> {
     (w as usize).checked_mul(h as usize)?.checked_mul(4).filter(|b| *b <= PICTURE_BYTES)

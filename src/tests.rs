@@ -537,6 +537,17 @@ fn hostile_picture_sizes_get_a_placeholder() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Large textures are ordinary work, not damage.
+#[test]
+fn large_textures_have_room() {
+    for (w, h) in [(8192, 8192), (16384, 8192), (16384, 16384)] {
+        assert!(scene::dot_bytes(w, h).is_some(), "{w} x {h}");
+    }
+    for (w, h) in [(32768, 32768), (65535, 65535), (u32::MAX, u32::MAX)] {
+        assert!(scene::dot_bytes(w, h).is_none(), "{w} x {h}");
+    }
+}
+
 #[test]
 fn hostile_picture_length_is_refused() {
     let dir = std::env::temp_dir().join(format!("odocraft-pic2-{}", std::process::id()));
