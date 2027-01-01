@@ -316,6 +316,24 @@ fn overlap(m: &Mesh) -> f32 {
 }
 
 #[test]
+fn big_convex_face_triangulates() {
+    // Every corner of a convex face is an ear, and the triangles cover the face exactly.
+    let n = 2000;
+    let pts: Vec<Vec3> = (0..n)
+        .map(|i| {
+            let a = i as f32 * std::f32::consts::TAU / n as f32;
+            Vec3::new(a.cos(), a.sin(), 0.0)
+        })
+        .collect();
+    let tris = triangulate(&pts);
+    assert_eq!(tris.len(), n - 2);
+    let area = |t: [usize; 3]| (pts[t[1]] - pts[t[0]]).cross(pts[t[2]] - pts[t[0]]).length() * 0.5;
+    let sum: f32 = tris.iter().map(|t| area(*t)).sum();
+    let whole = newell(pts.iter().copied()).length() * 0.5;
+    assert!((sum - whole).abs() < 1e-3 * whole, "{sum} is not {whole}");
+}
+
+#[test]
 fn texture_maps() {
     let shapes = [prims::cube(Vec3::ZERO, Vec3::ONE, [2; 3], 0.1, 2), prims::sphere(Vec3::ZERO, Vec3::ONE, 1, 24, 12), prims::torus(Vec3::ZERO, Vec3::splat(0.3), 1, 24, 12, 2.0, (0.0, 0.0))];
     for (i, s) in shapes.iter().enumerate() {

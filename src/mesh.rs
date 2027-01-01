@@ -185,10 +185,13 @@ impl Mesh {
             self.curves.push(Curve { v: c.v.iter().map(|v| v + bv).collect(), ..c.clone() });
         }
         self.pos.extend_from_slice(&o.pos);
+        // Each source part is looked up once here, not once per polygon.
+        let mut ids: HashMap<u16, u16> = HashMap::new();
         for p in &o.polys {
             let mut q = p.clone();
             if q.part > 0 && !o.parts.is_empty() {
-                q.part = self.part_id(&o.part_name(q.part));
+                let src = q.part;
+                q.part = *ids.entry(src).or_insert_with(|| self.part_id(&o.part_name(src)));
             }
             q.v.iter_mut().for_each(|v| *v += bv);
             q.uv.iter_mut().for_each(|u| u.0 += bv);
@@ -213,9 +216,22 @@ impl Mesh {
         if let Some(k) = (0..=most).find(|k| self.part_name(*k as u16) == name) {
             return k as u16;
         }
+        let Ok(k) = u16::try_from(most + 1) else {
+            // No number is left above the top one: reuse the lowest number no polygon has.
+            let used: HashSet<u16> = self.polys.iter().map(|p| p.part).collect();
+            let Some(k) = (1..=u16::MAX).find(|k| !used.contains(k)) else { return 0 };
+            let i = k as usize - 1;
+            if i < self.parts.len() {
+                self.parts[i] = name.into();
+            } else {
+                self.parts.resize(i, String::new());
+                self.parts.push(name.into());
+            }
+            return k;
+        };
         self.parts.resize(most, String::new());
         self.parts.push(name.into());
-        most as u16 + 1
+        k
     }
     /// Names of all parts in use.
     pub fn parts_used(&self) -> Vec<String> {
