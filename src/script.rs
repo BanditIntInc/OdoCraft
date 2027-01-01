@@ -34,6 +34,10 @@ fn num(d: &Dynamic) -> Option<f32> {
 fn plain(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
 }
+/// Most points one tool takes from a script.
+const MAX_POINTS: usize = 10_000;
+/// Most message lines a run keeps; one more note says that others were left out.
+const PRINT_LINES: usize = 1000;
 
 impl App {
     /// Uses a tool once with the given settings.
@@ -49,7 +53,11 @@ impl App {
             let s = self.sess.as_mut().unwrap();
             let is = plain(key);
             if is == "points" {
-                for p in v.clone().try_cast::<Array>().unwrap_or_default() {
+                let Some(list) = v.clone().try_cast::<Array>() else { return Err("points must be a list of [x, y, z] points".into()) };
+                if list.len() > MAX_POINTS {
+                    return Err(format!("A tool takes at most {MAX_POINTS} points"));
+                }
+                for p in list {
                     let c: Vec<f32> = p.try_cast::<Array>().unwrap_or_default().iter().filter_map(num).collect();
                     let [x, y, z] = c[..] else { return Err("Every point needs three numbers".into()) };
                     s.pts.push(Vec3::new(x, y, z));
@@ -68,6 +76,10 @@ impl App {
                 Some(x) => x,
                 None => a.choices.iter().position(|c| plain(c) == plain(&v.to_string())).ok_or(format!("\"{v}\" does not fit {}", a.label))? as f32,
             };
+            // Params::set would drop this silently, so the script is told instead.
+            if !x.is_finite() {
+                return Err(format!("\"{v}\" is not a usable number for {}", a.label));
+            }
             s.params.set(a.key, x);
         }
         self.note = Default::default();
@@ -80,7 +92,8 @@ impl App {
     pub fn run_script(&mut self) {
         let text = self.script.text.clone();
         let before = self.state();
-        let steps = self.hist.undo.len();
+        // The undo steps from before the run are set aside, so the script's own steps never reach the list.
+        let hist = std::mem::take(&mut self.hist);
         // The program is lent to the script while it runs.
         let blank = App::new(self.ctx.clone(), None);
         let app = Rc::new(RefCell::new(std::mem::replace(self, blank)));
@@ -89,10 +102,21 @@ impl App {
         // Endless loops come to an end by themselves.
         e.set_max_operations(20_000_000);
         e.set_max_expr_depths(128, 128);
+        // Strings, lists and maps that grow without end are stopped too.
+        e.set_max_string_size(4 << 20);
+        e.set_max_array_size(100_000);
+        e.set_max_map_size(10_000);
         let t = std::time::Instant::now();
         e.on_progress(move |_| (t.elapsed().as_secs() > 30).then(|| "The script took too long and was stopped".into()));
         let o = out.clone();
-        e.on_print(move |s| o.borrow_mut().push((s.into(), false)));
+        e.on_print(move |s| {
+            let mut lines = o.borrow_mut();
+            if lines.len() < PRINT_LINES {
+                lines.push((s.into(), false));
+            } else if lines.len() == PRINT_LINES {
+                lines.push(("More lines are not shown".into(), false));
+            }
+        });
         let a = app.clone();
         e.register_fn("tool", move |n: &str, m: Map| -> Out<()> { a.borrow_mut().script_tool(n, &m).map_err(Into::into) });
         let a = app.clone();
@@ -191,11 +215,14 @@ impl App {
             *self = a.into_inner();
         }
         self.drop_tool();
-        // However much a script does, it is one step back.
-        self.hist.undo.truncate(steps);
-        self.hist.push("Script", before);
-        self.dirty = true;
-        self.log.push("Script".into());
+        // However much a script does, it is one step back; a run that changed nothing adds none.
+        let changed = serde_json::to_string(&self.scene).ok() != serde_json::to_string(&before.scene).ok();
+        self.hist = hist;
+        if changed {
+            self.hist.push("Script", before);
+            self.dirty = true;
+            self.log.push("Script".into());
+        }
         self.script.out = out.take();
         match r {
             Ok(()) => {
