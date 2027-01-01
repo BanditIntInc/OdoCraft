@@ -172,9 +172,10 @@ pub fn select_loop(m: &mut Mesh, mode: Mode) -> Result<(), String> {
             let mut have = m.poly_flags(&m.sel_p);
             let mut any = false;
             for i in 0..t.edges.len() {
+                // `have` holds the selection as it grows, so it answers membership in O(1).
                 if let [a, b] = t.epolys[i][..]
-                    && m.sel_p.contains(&a)
-                    && m.sel_p.contains(&b)
+                    && have[a as usize]
+                    && have[b as usize]
                 {
                     any = true;
                     let (_, quads, _) = edge_ring(m, &t, t.edges[i]);
@@ -262,9 +263,9 @@ pub fn convert(m: &mut Mesh, from: Mode, to: Mode) {
             m.sel_p = if from.comp() == Mode::Edge {
                 let t = m.topo();
                 let mut seen = Set::default();
-                m.sel_e.iter().flat_map(|e| t.polys_of(*e).to_vec()).filter(|p| seen.insert(*p)).collect()
+                m.sel_e.iter().flat_map(|e| t.polys_of(*e).to_vec()).filter(|p| !m.polys[*p as usize].hidden && seen.insert(*p)).collect()
             } else {
-                (0..m.polys.len() as u32).filter(|p| m.polys[*p as usize].v.iter().all(|v| f[*v as usize])).collect()
+                (0..m.polys.len() as u32).filter(|p| !m.polys[*p as usize].hidden && m.polys[*p as usize].v.iter().all(|v| f[*v as usize])).collect()
             }
         }
     }
@@ -321,7 +322,7 @@ pub fn mirror_pick(m: &mut Mesh, mode: Mode, axis: usize) {
                     let v: Option<Vec<u32>> = m.polys[*p as usize].v.iter().map(|v| partner(*v)).collect();
                     index.get(&key(&v?)).copied()
                 })
-                .filter(|p| !have[*p as usize])
+                .filter(|p| !have[*p as usize] && !m.polys[*p as usize].hidden)
                 .collect();
             m.sel_p.extend(more);
         }

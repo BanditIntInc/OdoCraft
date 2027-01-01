@@ -475,6 +475,53 @@ fn choosing_parts() {
 }
 
 #[test]
+fn hidden_polygons_stay_out_of_conversions() {
+    let mut m = cube();
+    m.polys[0].hidden = true;
+    m.sel_v = (0..m.pos.len() as u32).collect();
+    sel::convert(&mut m, Mode::Vert, Mode::Poly);
+    assert_eq!(m.sel_p, vec![1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn poly_loop_between_two_faces() {
+    let mut m = cube();
+    let t = m.topo();
+    let (a, b) = (t.epolys[0][0], t.epolys[0][1]);
+    m.sel_p = vec![a, b];
+    sel::select_loop(&mut m, Mode::Poly).unwrap();
+    // The two faces, and the two on the far side of the band through their shared edge.
+    assert_eq!(m.sel_p.len(), 4);
+    assert!(m.sel_p.contains(&a) && m.sel_p.contains(&b));
+}
+
+#[test]
+fn appended_named_parts_keep_their_names() {
+    // The target already has "Door" as part 1; the source brings "Wing" and "Door".
+    let mut a = cube();
+    a.parts = vec!["Door".into()];
+    a.polys[0].part = 1;
+    let mut b = cube();
+    b.parts = vec!["Wing".into(), "Door".into()];
+    b.polys[0].part = 1;
+    b.polys[1].part = 2;
+    b.polys[2].part = 2;
+    a.append(&b);
+    assert_eq!(a.parts, ["Door", "Wing"]);
+    assert_eq!(a.polys[0].part, 1);
+    let names: Vec<String> = a.polys[6..].iter().map(|p| a.part_name(p.part)).collect();
+    assert_eq!(names, ["Wing", "Door", "Door", "Default", "Default", "Default"]);
+}
+
+#[test]
+fn part_numbers_stop_at_the_top() {
+    let mut m = cube();
+    m.polys[0].part = u16::MAX;
+    let id = m.part_id("New");
+    assert_eq!(m.part_name(id), "New");
+}
+
+#[test]
 fn files() {
     let mut s = scene::Scene::start();
     let id = s.active().unwrap();
