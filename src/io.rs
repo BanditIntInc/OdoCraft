@@ -54,6 +54,21 @@ fn sound(mut s: Scene) -> Scene {
         std::sync::Arc::make_mut(&mut i.px).resize((i.w * i.h * 4) as usize, 255);
     });
     s.materials.iter_mut().filter(|m| m.tex.is_some_and(|t| t >= k)).for_each(|m| m.tex = None);
+    // A range that is not finite, or does not run forward, would make the frame clamps panic.
+    let d = Time::default();
+    if !(s.time.start.is_finite() && s.time.end.is_finite() && s.time.end > s.time.start) {
+        (s.time.start, s.time.end) = (d.start, d.end);
+    }
+    // New items must not reuse a number that is taken; a repeated number gets a new one.
+    let mut next = s.items.iter().map(|i| i.id).max().unwrap_or(0).saturating_add(1).max(s.next);
+    let mut seen = std::collections::HashSet::new();
+    for i in &mut s.items {
+        if !seen.insert(i.id) {
+            i.id = next;
+            next = next.saturating_add(1);
+        }
+    }
+    s.next = next;
     s.check_layers();
     s.settle();
     for i in &mut s.items {
@@ -280,8 +295,16 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
     }
     let (mut tags, mut names, mut layers, mut items) = (vec![], vec![], Vec::<Layer>::new(), vec![]);
     let (mut moves, mut ramps) = (vec![], HashMap::new());
-    let (mut curves, mut damaged) = (0, false);
+    let (mut curves, mut damaged, mut cut) = (0, false, false);
+    // The whole form is declared first; a file shorter than that was cut short.
+    if Rd(data, 4).u32().is_none_or(|n| 8 + n as usize > data.len()) {
+        cut = true;
+    }
     while r.left() {
+        // A chunk that says it runs past the end of the file, or a header that is not all there, was cut short.
+        if Rd(data, r.1 + 4).u32().is_none_or(|n| r.1 + 8 + n as usize > data.len()) {
+            cut = true;
+        }
         let Some((id, mut c)) = r.chunk(true) else { break };
         match &id {
             b"TAGS" => {
@@ -498,6 +521,10 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             m.polys.iter_mut().for_each(|p| p.uv = p.v.iter().filter_map(|v| Some((*v, *common.get(v)?))).collect());
             for (v, p, u) in l.uv {
                 let Some(q) = p.and_then(|p| m.polys.get_mut(p as usize)) else { continue };
+                // Only a corner the polygon has can be placed; anything else would point past its points.
+                if !q.v.contains(&v) {
+                    continue;
+                }
                 match q.uv.iter_mut().find(|x| x.0 == v) {
                     Some(x) => x.1 = u,
                     None => q.uv.push((v, u)),
@@ -667,6 +694,9 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
     }
     if pale > 0 {
         let _ = write!(note, "{pale} pictures of image maps could not be found or are no PNG. ");
+    }
+    if cut {
+        note += "The file is cut short. ";
     }
     if damaged {
         note += "Some damaged polygons were skipped.";
@@ -913,9 +943,11 @@ pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, St
         let mut w = line.split_whitespace();
         match w.next() {
             Some("v") => {
-                let v: Vec<f32> = w.take(3).map(|x| x.parse().unwrap_or(0.0)).collect();
-                if v.len() == 3 {
-                    pts.push(Vec3::new(v[0], v[1], v[2]));
+                // Faces count points by their place in the file, so a line that is skipped would shift all that follow.
+                let v: Option<Vec<f32>> = w.take(3).map(|x| x.parse::<f32>().ok()).collect();
+                match v.as_deref() {
+                    Some([x, y, z]) => pts.push(Vec3::new(*x, *y, *z)),
+                    _ => return Err("A vertex line of the file is not three numbers".into()),
                 }
             }
             Some("vt") => {
@@ -934,7 +966,8 @@ pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, St
                 }
             }
             Some("mtllib") => {
-                if let Some(t) = dir.and_then(|d| std::fs::read_to_string(d.join(line[6..].trim())).ok()) {
+                let file = line.trim_start().strip_prefix("mtllib").unwrap_or_default().trim();
+                if let Some(t) = dir.and_then(|d| std::fs::read_to_string(d.join(file)).ok()) {
                     read_mtl(&t, dir, &mut s, &mut mats);
                 }
             }

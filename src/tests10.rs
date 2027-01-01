@@ -303,6 +303,105 @@ fn lxo_is_well_formed() {
     let t = String::from_utf8_lossy(&b).to_lowercase();
     assert!(t.contains("odocraft") && !t.contains(concat!("foun", "dry")) && !t.contains(concat!("luxo", "logy")));
 }
+/// A file that stops inside its last chunk says so, instead of loading as complete.
+#[test]
+fn a_cut_short_lxo_says_so() {
+    let d = folder("lxocut");
+    let p = d.join("Cut.lxo");
+    io::save(&p, &full()).unwrap();
+    let b = std::fs::read(&p).unwrap();
+    assert_eq!(io::read_lxo(&b, Some(&d)).unwrap().1, "");
+    let (_, note) = io::read_lxo(&b[..b.len() - 10], Some(&d)).unwrap();
+    assert!(note.contains("cut short"), "{note}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+/// One IFF chunk: its name, its length, its data, and a pad byte when the data is odd in length.
+fn iff_chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut v = id.to_vec();
+    v.extend((body.len() as u32).to_be_bytes());
+    v.extend(body);
+    if body.len() % 2 == 1 {
+        v.push(0);
+    }
+    v
+}
+/// A UV entry that names a point the polygon does not have is left out.
+#[test]
+fn lxo_uv_entry_outside_the_polygon_is_dropped() {
+    let mut layer = vec![0u8; 20];
+    layer.extend(2.0f32.to_be_bytes());
+    layer.extend([0u8; 44]);
+    let mut pts: Vec<u8> = vec![];
+    for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+        pts.extend(p.iter().flat_map(|x| x.to_be_bytes()));
+    }
+    let mut face = b"FACE".to_vec();
+    face.extend([0u8, 3, 0, 0, 0, 1, 0, 2]);
+    // Point 7 is not in the triangle, which is polygon 0.
+    let mut uv = b"TXUV".to_vec();
+    uv.extend([0u8, 2, b'm', 0]);
+    uv.extend([0u8, 7, 0, 0]);
+    uv.extend(1.0f32.to_be_bytes());
+    uv.extend(0.5f32.to_be_bytes());
+    let mut b = b"FORM".to_vec();
+    b.extend([0u8; 4]);
+    b.extend(b"LXOB");
+    for c in [iff_chunk(b"LAYR", &layer), iff_chunk(b"PNTS", &pts), iff_chunk(b"POLS", &face), iff_chunk(b"VMAD", &uv)] {
+        b.extend(c);
+    }
+    let n = (b.len() - 8) as u32;
+    b[4..8].copy_from_slice(&n.to_be_bytes());
+    let (s, _) = io::read_lxo(&b, None).unwrap();
+    let m = s.items.iter().find_map(|i| i.mesh()).unwrap();
+    assert_eq!(m.polys.len(), 1);
+    assert!(m.polys[0].uv.is_empty());
+}
+/// The flat view skips a corner whose point is not there, instead of reading past the list.
+#[test]
+fn flat_view_skips_a_corner_that_is_not_there() {
+    let mut m = Mesh { pos: vec![Vec3::ZERO; 3], ..Default::default() };
+    m.polys.push(Poly { v: vec![0, 1, 2], uv: vec![(0, Vec2::ZERO), (7, Vec2::ZERO)], ..Default::default() });
+    m.sel_v = vec![0];
+    assert_eq!(crate::flat::corners(&m, Mode::Vert), vec![(0, 0)]);
+}
+/// A time range that ends before it starts is repaired on opening, so frame steps do not panic.
+#[test]
+fn a_backward_time_range_is_repaired_on_open() {
+    let d = folder("timerange");
+    let p = d.join("Early.ocraft");
+    let mut s = Scene::start();
+    s.time = Time { start: 10.0, end: 0.0, ..Time::default() };
+    io::save_scene(&p, &s).unwrap();
+    let mut a = App::new(Default::default(), None);
+    a.open_path(p.clone(), false);
+    assert!(a.scene.time.start < a.scene.time.end);
+    a.menu_do("frame 1");
+    a.menu_do("frame -5");
+    std::fs::remove_dir_all(d).unwrap();
+}
+/// Item numbers are not handed out twice, whether the file's next number is stale or repeated.
+#[test]
+fn a_stale_item_number_is_not_handed_out_twice() {
+    let d = folder("nextid");
+    let p = d.join("Ids.ocraft");
+    let mut s = Scene::empty();
+    s.add("A", What::Group);
+    s.add("B", What::Group);
+    s.next = 1;
+    io::save_scene(&p, &s).unwrap();
+    let (mut t, _) = io::open(&p).unwrap();
+    assert_eq!(t.add("C", What::Group), 3);
+    // A number used twice: the later item gets a new one.
+    s.items[1].id = 1;
+    s.next = 2;
+    io::save_scene(&p, &s).unwrap();
+    let (t, _) = io::open(&p).unwrap();
+    let mut ids: Vec<u32> = t.items.iter().map(|i| i.id).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((ids.len(), t.items.len()), (2, 2));
+    std::fs::remove_dir_all(d).unwrap();
+}
 /// Files of the original go out and come back with the same content.
 #[test]
 fn lxo_samples_survive_saving() {
