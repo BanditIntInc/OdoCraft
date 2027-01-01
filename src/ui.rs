@@ -641,7 +641,6 @@ impl App {
                     }
                     if ui.button("Don't Save").clicked() {
                         self.ask = None;
-                        self.dirty = false;
                         self.run(c);
                     }
                     if ui.button("Cancel").clicked() {
@@ -914,13 +913,18 @@ impl App {
             }
             let scene = io::ours(&p);
             let empty = self.scene.items.iter().all(|i| i.mesh().is_none_or(|m| m.pos.is_empty()));
-            let add = match self.desk.on_drop {
-                1 => false,
-                2 => true,
-                _ => !(empty || scene && !self.dirty),
-            };
+            let add = drop_adds(self.desk.on_drop, self.dirty, empty, scene);
             self.open_path(p, add);
         }
+    }
+}
+
+/// Does a dropped file join the scene rather than replace it? Unsaved work is never replaced by a drop.
+pub fn drop_adds(on_drop: u8, dirty: bool, empty: bool, scene: bool) -> bool {
+    match on_drop {
+        1 => false,
+        2 => true,
+        _ => dirty || !(empty || scene),
     }
 }
 
