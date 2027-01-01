@@ -1,0 +1,1251 @@
+File
+  New Project...
+  Choose Project...
+  -
+  New =
+  Open... =
+  Open Recent
+  -
+  Current
+    Untitled : current
+  -
+  Close Window
+  Close Scene = New | Ctrl+W
+  Close All
+  Save =
+  Save As... =
+  Save All
+  Save Incremental
+  Export As...
+    Wavefront OBJ... = Export OBJ...
+    STL for 3D Printing... = Export STL (3D print)...
+  Revert
+  Consolidate Scene
+  -
+  Import... =
+  Import Reference...
+  -
+  New Image... = New Texture
+  Load Image... = Load Texture... | Ctrl+I
+  Load Image Sequence...
+  New Image Sequence...
+  Save Image
+  Save Image As... = Save Texture...
+  Save All Images
+  Save Sequence
+  -
+  Load Audio...
+  Load Audio to Timeline...
+  -
+  Preset Browser
+  Save selected item as Assembly Preset
+  Save Environment Assembly Preset
+  -
+  Config Save
+  Config Export...
+  Config Import...
+  -
+  Reset
+  Quit =
+Edit
+  Undo =
+  Redo =
+  -
+  Cut =
+  Copy =
+  Paste =
+  -
+  Paste Tool =
+  Tack Tool =
+  -
+  Delete =
+  -
+  Transform
+    Move =
+    Rotate =
+    Axis Rotate
+    Scale =
+  Deform
+    Element Move Tool = Element Move
+    Element Push Tool = Element Push
+    Flex Tool = Flex
+    Soft Move =
+    Soft Drag =
+    Shear =
+    Jitter =
+    Quantize =
+    Smooth =
+    -
+    Twist =
+    Vortex =
+    Swirl =
+    Bend =
+    -
+    Push =
+    Sculpt =
+    Bulge =
+    Taper =
+    Flare =
+    -
+    Radial Align =
+    Linear Align =
+  Soft Selection
+    Move = Soft Selection Move
+    Rotate = Soft Selection Rotate
+    Scale = Soft Selection Scale
+    Transform = Soft Selection Transform
+  Relax Mesh = Relax Mesh...
+  Element Snap
+  Element Edit Mode
+  -
+  Reset Tool Attributes = Reset Tool
+  -
+  Center Selected
+    All = Center All
+    X = Center X
+    Y = Center Y
+    Z = Center Z
+    XY = Center XY
+    YZ = Center YZ
+    ZX = Center ZX
+  -
+  Center to Bounding Box
+    Center = Center to Box Center
+    Top = Center to Box Top
+    Bottom = Center to Box Bottom
+    Left = Center to Box Left
+    Right = Center to Box Right
+    Front = Center to Box Front
+    Back = Center to Box Back
+  Pivot to Bounding Box
+    Center = Center to Box Center
+    Top = Center to Box Top
+    Bottom = Center to Box Bottom
+    Left = Center to Box Left
+    Right = Center to Box Right
+    Front = Center to Box Front
+    Back = Center to Box Back
+  -
+  Symmetry
+    Off : sym off
+    X : sym 0
+    Y : sym 1
+    Z : sym 2
+  Symmetry for UV
+    Off
+    U
+    V
+  Symmetry Options...
+  -
+  Action Center
+    Auto : act Automatic | Alt+A
+    Selection : act Selection | Alt+S
+    Selection Border
+    Selection Center Auto Axis : act Selection Center Auto Axis | Alt+D
+    Element : act Element | Alt+Z
+    Screen : act Screen | Alt+F
+    Origin : act Origin | Alt+W
+    Local : act Local | Alt+X
+    Pivot : act Pivot | Alt+E
+  Falloff
+    Linear : fall Linear
+    Cylinder : fall Cylinder
+    Radial : fall Radial
+    Airbrush
+    Screen : fall Screen
+    Element
+    Noise : fall Noise
+    Curvature
+    Vertex Map
+    Path
+    Lasso
+    Image
+    Selection : fall Selection
+    Soft Selection : fall Soft Selection
+    Coplanar Selection
+    -
+    Invert
+    -
+    Add
+  Snapping
+    Snaps and Precision
+    Mesh Constraints = Background Constraint
+    Snapping Options
+    -
+    Snap Enable : snap | X
+  Work Plane
+    Align to Selection
+    -
+    Edit
+    Reset : plane
+    -
+    Offset
+    Rotate
+  Element Mode
+    Auto
+    Auto Center
+    Vertex
+    Edge
+    Edge Center
+    Polygon
+    Polygon Center
+  -
+  Lock Selected
+  Lock Unselected
+  Lock Invert
+  Unlock
+View
+  Hide Selected =
+  Hide Unselected =
+  Hide Invert = Invert Hidden
+  Unhide =
+  Unhide Selected Items
+  -
+  Render Hide Selected
+  Render Unhide
+  -
+  Fit All =
+  Fit Selected =
+  Align Selected
+  Fit and Align Selected
+  -
+  Show Falloffs
+  Show Vertex Normals
+  Tool Handles
+    Larger
+    Smaller
+    -
+    Draw Style
+  -
+  Viewport Turntable
+  Viewport Color Scheme
+  Color Correct OpenGL
+  -
+  Ruler Tool = Ruler
+  Protractor Tool = Protractor
+  Dimensions Tool = Dimensions
+  Audio Waveform
+  -
+  Add Viewport Light
+  Remove Viewport Light
+  Edit Viewport Light
+  -
+  OdoCraft Extras
+    Show Vertices =
+    Four Views =
+    -
+    Perspective =
+    Camera =
+    Top =
+    Bottom =
+    Front =
+    Back =
+    Right =
+    Left =
+Select
+  Vertices =
+  Edges =
+  Polygons =
+  Materials =
+  Items =
+  Pivot
+  Center
+  -
+  Item Types
+    Cameras : items camera
+    Lights : items light
+    Locators
+    Group Locators : items group
+    Meshes : items mesh
+    Mesh Instances : items instance
+    Materials
+    Texture Locators
+    Channel Modifiers
+    All Animated
+    -
+    Animated Cameras
+    Animated Lights
+    Animated Locators
+    Animated Group Locators
+    Animated Meshes
+    Animated Materials
+    Animated Texture Locators
+  Item Pattern...
+  Source of Instance
+  Instances
+  -
+  Animated Channels
+  -
+  All =
+  Invert =
+  Invert Connected =
+  Connected =
+  Grow =
+  Shrink =
+  Close Loop =
+  -
+  Loop =
+  Next Loop =
+  Previous Loop =
+  Ring =
+  -
+  More =
+  Less =
+  -
+  Selection Commands
+    Convert =
+    Boundary =
+    Symmetrical =
+    Coplanar Polygons Tool =
+    Coplanar Edges... =
+    Colinear Vertices... =
+    Between =
+    Shortest Path =
+    Diagonal... =
+    Sharp... =
+  -
+  Lasso Style
+    Lasso : lasso 0
+    Rectangle : lasso 1
+    Circle : lasso 2
+    Ellipse : lasso 3
+  Polygon Tag Type
+    Material : tag 0
+    Part : tag 1
+    Smoothing Group
+    Selection Set : tag 2
+  -
+  Assign Selection Set... =
+  Create Selection Set Group... =
+  Use Selection Set... =
+  Delete Selection Set... =
+  -
+  Lazy Selection =
+  Shortest Path Mode : path
+  -
+  OdoCraft Extras
+    None =
+    Next Selection Mode =
+    Items and Back =
+    -
+    Conditional Loop =
+    Sharp Edges =
+    Coplanar / Colinear =
+    From Falloff =
+    Store Selection =
+    -
+    Convert to Vertices =
+    Convert to Edges =
+    Convert to Polygons =
+Item
+  Create Camera = New Camera
+  Create Light
+    Area Light
+    Cylinder Light
+    Directional Light = New Directional Light
+    Dome Light
+    Mesh Light
+    Photometric Light
+    Point Light = New Point Light
+    Portal
+    Spot Light
+  Create Locator = New Group
+  Create Texture Locator
+  Create Backdrop
+  Create Environment
+  -
+  Scene Cleanup
+  -
+  Primitive
+    Cube : new Cube
+    Sphere : new Sphere
+    Cone : new Cone
+    Cylinder : new Cylinder
+    -
+    Capsule : new Capsule
+    Toroid : new Toroid
+    Plane
+    Teapot
+  -
+  Rename : rename
+  Change Type
+    Backdrop Item
+    Camera
+    Mesh
+    Static Mesh
+    -
+    Deformers
+    Dynamics
+    Falloffs
+    Forces
+    Lights
+    Locators
+    Particles
+    Procedural
+    Volumes
+    -
+    Other
+  -
+  Duplicate =
+  Duplicate Options...
+  Instance =
+  -
+  Hierarchy
+    Parent
+    Unparent
+    Parent in Place = Parent | P
+    Unparent in Place = Unparent | Shift+P
+    -
+    Duplicate = Duplicate Hierarchy
+    Instance
+    -
+    Insert
+    Insert at Parent
+    Insert in Place
+    -
+    Extract
+  Transforms
+    Freeze Position
+    Freeze Rotation
+    Freeze Scale
+    Freeze Shear
+    Freeze All = Freeze Transform
+    -
+    Reset Position =
+    Reset Rotation =
+    Reset Scale =
+    Reset Shear
+    Reset All =
+    -
+    Zero Position = Reset Position
+    Zero Rotation = Reset Rotation
+    Zero Scale = Reset Scale
+    Zero All = Reset All
+    -
+    Add Position
+    Add Rotation
+    Add Scale
+    -
+    Purge Unused Transforms...
+  Groups
+    New Group =
+    -
+    Add Items
+    Add Channels
+    -
+    Select Items
+    Select Channels
+    -
+    Key Items
+    Key Channels
+    -
+    Remove Selected Items
+    Remove Selected Channels
+    -
+    Remove All Items
+    Remove All Channels
+    Remove All
+  -
+  Match Position =
+  Match Rotation =
+  Match Scale =
+  -
+  Apply to Setup
+  -
+  Align...
+  -
+  Set Reference System
+  -
+  Deformers
+    New Deform Item
+    Apply Deformer
+    Add Falloff as Deformer
+    Bake Weights
+    Create Spline Source Curve
+    Remove Spline Knot
+    Trim Point Weights
+  Replicators
+    Add Replicator
+    Scatter Replicas = Replica Scatter
+    Freeze Replicator
+    Replicator Face Camera
+    Freeze Surface Generator
+    Freeze Particle Generator
+    Instance to Replicator
+  References
+    Edit Reference Overrides...
+    Edit Item Overrides...
+    -
+    Replace Imported Reference
+    Replace All Related Imports
+    -
+    Delete Imported Reference
+    Delete All Related Imports
+    -
+    Reload Imported References
+  Deferred Meshes
+    Create from Selected Geometry
+    Load Deferred Mesh File
+    Add Geometry
+    Remove or Split Geometry
+    Unload All
+  -
+  OdoCraft Extras
+    Merge Meshes =
+    Unmerge Mesh =
+    Item to Origin =
+    Pivot to Center =
+Geometry
+  New Mesh Item = New Mesh
+  -
+  Primitive Tools
+    Vertex Tool = Create Vertex
+    -
+    Cube =
+    Sphere =
+    Cone =
+    Cylinder =
+    -
+    Capsule =
+    Torus = Toroid
+    Ellipsoid =
+    Tube =
+    Teapot
+    -
+    Text =
+    Arc =
+    Particle Plane
+    -
+    Circle
+    Star
+    N-Sided
+    Rectangle
+    Ellipse
+    Diamond
+  Unit Primitives
+    In Current Mesh
+      Cube : unit Cube
+      Sphere : unit Sphere
+      Cone : unit Cone
+      Cylinder : unit Cylinder
+      Capsule : unit Capsule
+      Toroid : unit Toroid
+    In New Mesh
+      Cube : new Cube
+      Sphere : new Sphere
+      Cone : new Cone
+      Cylinder : new Cylinder
+      Capsule : new Capsule
+      Toroid : new Toroid
+  Draw
+    Pen =
+    Sketch =
+    Bezier =
+    Curve =
+    B-Spline =
+    -
+    Solid Sketch =
+    Topology Pen =
+  Duplicate
+    Radial Sweep =
+    Mirror =
+    Bridge =
+    Curve Extrude =
+    Bezier Extrude =
+    B-Spline Extrude =
+    Sketch Extrude =
+    Pen Extrude =
+    -
+    Array =
+    Radial Array =
+    Clone =
+    Curve Clone =
+    Bezier Clone =
+    B-Spline Clone =
+    Pen Clone =
+    -
+    Mesh Paint =
+  Profile
+    Load...
+    Save...
+    Flip Horizontal
+    Flip Vertical
+    Swap Axes
+  -
+  Toggle Subdivision = Subdivision Surface
+  Toggle Catmull-Clark Subdivision = Subdivision Surface | Shift+Tab
+  Collapse =
+  Remove =
+  Reduction Tool = Reduction
+  Mesh Cleanup = Mesh Cleanup...
+  Mesh Shatter
+    Uniform
+    Cluster
+    Radial
+    Splinter
+    Source
+  -
+  Automatic Retopology... =
+  -
+  Stitch Mesh Setup
+  -
+  Bake Geometry Cache
+  Freeze... = Freeze Polygons...
+  Convert Text to Bezier
+  -
+  Extrude : extrude
+  Bevel : bevel | B
+  Slide =
+  -
+  Slice
+    Edge = Edge Slice
+    Polygon = Slice
+    Loop = Loop Slice
+    Axis = Julienne
+    Contour
+    Primitive Slice =
+  -
+  Vertex
+    Vertex Tool = Create Vertex
+    Merge Tool = Merge Vertices
+    -
+    Create... = Create New Vertex...
+    Set Position... = Set Vertex Position...
+    Merge... = Merge Vertices...
+    Join... = Join Vertices...
+    Split = Split Off
+    Align = Align Vertices...
+    -
+    Reorder Index = Reorder Index...
+    Sync Index Order
+  Edge
+    Edge Extend Tool = Edge Extend
+    Edge Bevel Tool = Edge Bevel
+    Add Loop =
+    Add Point =
+    Spin Edge =
+    Join... = Join Edges...
+    Split = Split Edges...
+    Grow Quads = Grow Quads...
+    Fill Quads = Fill Quads...
+    Split Normals
+    Edges to Curves = Edges To Curves...
+    Edge Relax =
+    Unbevel =
+  Polygon
+    Smooth Shift Tool = Smooth Shift
+    Sketch Extrude =
+    Spikey = Spike
+    Shift =
+    Inset =
+    Chamfer Edit
+    Poly Haul =
+    -
+    Make... = Make Polygon
+    Make Curve Fill = Curve Fill
+    Flip =
+    Align = Align Polygons
+    Unify = Unify Polygons...
+    Merge = Merge Polygons
+    Split = Split Polygon
+    Spin Quads = Spin Quad
+    Triple =
+    Quadruple =
+    Subdivide... = Subdivide Polygons...
+    UnSubdivide... = UnSubdivide Polygon...
+    Detriangulate =
+    -
+    Assign Material Group... = Set Material...
+    Set Part... = Polygon Set Part...
+    Set Smoothing Group...
+    Open Smoothing Group UI...
+  Curve Palette : tab Curve
+  -
+  Boolean
+    Axis Drill... =
+    Solid Drill... =
+    Boolean... = Boolean CSG...
+    Curve Boolean...
+  -
+  Symmetry Tool = Symmetrize
+  -
+  OdoCraft Extras
+    Close Holes =
+    Drop to Ground =
+    Mesh Cleanup at Once = Mesh Cleanup
+    Freeze Subdivision =
+    UnSubdivide at Once = UnSubdivide
+    Retopology Tool = Automatic Retopology
+    Subdivide Edges =
+    Rounded Edge =
+    Uniform Loops =
+    Fill Quads Tool = Fill Quads
+    Grow Quads Tool = Grow Quads
+    -
+    Boolean Tool = Boolean
+    Boolean Union =
+    Boolean Subtract =
+    Boolean Intersect =
+    Boolean Add =
+    Fusion Union =
+    Fusion Subtract =
+    Fusion Intersect =
+    -
+    Solid Drill Tool = Solid Drill
+    Axis Drill Tool = Axis Drill
+    Stencil =
+    -
+    Set Position Tool = Set Position
+    Uniform Scale =
+    Set Part =
+    -
+    Flatten =
+    Relax =
+    Align X =
+    Align Y =
+    Align Z =
+    -
+    Reverse Curve =
+    Convert to Curve =
+    Convert to Bezier =
+    Convert to B-Spline =
+    Offset Curve =
+Texture
+  Open Material Editor : right Shading
+  Open UV Editor : uv
+  Open Color Picker
+  Open Color Theme Editor
+  Assign Material Group... = Set Material...
+  Purge Unused Materials
+  Move Scene Materials to Library
+  Consolidate Clips to Tiled EXRs...
+  -
+  UV Tools
+    Create UV Tool
+    View Projection Tool
+    Peeler Tool
+    Unwrap Tool = Unwrap
+    Relax Tool = Relax UVs
+    Box Transform
+    Split Sew
+    Texel Density
+  UV Operators
+    Delete = Clear UVs
+    -
+    Align...
+    Fit... = Fit UVs
+    Select Border
+    Mirror...
+    Rotate = Rotate 90
+    Flip = Flip U
+    Sew = Sew Selected
+    Move and Sew
+    Orient Pieces...
+    Pack... = Pack UVs
+    Merge
+    Symmetrize
+    Rectangle...
+    Select Error UVs...
+    Select Unmapped Polygons...
+    -
+    Cut
+    Copy
+    Paste
+    Transfer
+  Export UVs to EPS...
+  Export UVs to SVG...
+  Convert UVs to Mesh
+  -
+  Paint Tools
+    Airbrush Tool : brush Airbrush
+    Eraser Tool : brush Eraser
+    Clone Tool
+    Line Tool
+    Linear Gradient Tool : brush Gradient
+    Radial Gradient Tool
+  Sculpt Tools
+    Push : brush Push
+    Smooth : brush Smooth
+    Carve : brush Carve
+    Flatten : brush Flatten
+    Fold
+    Inflate : brush Inflate
+    Smudge : brush Smudge
+    Move : brush Move
+    Tangent Pinch : brush Pinch
+    Center Pinch
+    Scar : brush Scar
+    Emboss
+    Attenuate
+    Spin : brush Spin
+    -
+    Paint
+    Smooth
+    Scale Down
+    -
+    Erase
+    Set Value
+  Brushes
+    Smooth Brush
+    Hard Brush
+    Procedural Brush
+    Image Brush
+    Stamp Brush
+    Text Brush
+    -
+    Geometry to Brush
+  Inks and Nozzles
+    Parametric Ink
+    Randomize Ink
+    Image Ink
+    Projection Ink
+    -
+    Tablet Nozzle
+  -
+  Add Blank Color Texture... = New Texture
+  Add Displacement Texture...
+  Add Vector Displacement Texture...
+  Add Fur Texture...
+  -
+  Convert to Multiresolution
+  -
+  Image Processing
+    Invert Image
+    Clear Image
+    Expand UV Seams
+    Convert to Vector Displacement
+    Set Resolution...
+    Flatten Layers
+    Make Square
+  -
+  Delete Shader Tree Layer
+  -
+  PBR...
+    Load PBR
+    Load Single With Effect
+    Set Effects (Whole tree)
+    Set Effects (Selected Layers)
+    Set Effects (Selected and Related)
+    Set Effects (Selected, Item Name)
+    Preferences Popover
+  -
+  OdoCraft Extras
+    Checker Texture =
+    Remove Texture =
+    -
+    @uv
+    Flip V =
+Vertex Map
+  Create...
+  Name...
+  -
+  Copy...
+  Paste...
+  -
+  Clear...
+  Delete
+  -
+  Set Value...
+  Set Vertex...
+  Clamp...
+  Quantize...
+  Jitter...
+  Unify...
+  Cull...
+  Transfer...
+  Topological Transfer...
+  Mirror...
+  Smooth Tool
+  -
+  Apply Morph...
+  Background Morph
+  Topological Morph Creation...
+  -
+  Math...
+  Math Tool
+  -
+  Vertex Shader Baking
+  Vertex Curvature Baking
+  -
+  Morph Slicer
+  UV to Weight
+    UV U to Weight
+    UV V to Weight
+  Weight Map Slicer
+  Color Tool
+  Weight Tool : brush Weight
+  Edge Weight Tool = Edge Crease Tool
+  Falloff Weight Tool
+  Convert Falloff Cache
+  Set Vertex Normals
+  Vertex Normal Tools...
+  Transform Normals
+  Tangent Vectors
+    Create Mikk Tangent Basis
+    Create Source Tangent Basis
+    Create Legacy Unity Tangent Basis
+  -
+  Morph Tool
+  Background Morph Tool
+  -
+  OdoCraft Extras
+    Paint a Mask : brush Mask
+    Bind Mesh =
+    Unbind Mesh =
+Animate
+  Setup : shelf Setup
+  -
+  Graph Editor
+  Dopesheet
+  Channel Links
+  -
+  Time Tool
+  Spacing Chart
+  Inbetween Tool
+  Keying Interface
+  Channel Haul Tool
+  -
+  Cache Deformers
+  Cache Deformers at Current Time
+  -
+  Time
+    Play Forwards = Play
+    -
+    Next Frame : frame 1
+    Prev Frame : frame -1
+    -
+    Next Key =
+    Prev Key = Previous Key
+    -
+    First Key
+    Last Key
+    -
+    First Frame =
+    Last Frame =
+    -
+    Insert Frame
+    Remove Frame
+  -
+  Add Channel Modifier
+    Array
+    Channel
+    Color
+    Conditional
+    Constraints
+      Position Constraint =
+      Rotation Constraint =
+      Scale Constraint =
+      Direction Constraint =
+      Path Constraint =
+      -
+      Remove Constraints =
+    Geometry
+    Gradient
+    Int Range
+    Math
+    Matrix
+    Measure
+    Probe
+    Quaternion
+    Simulation
+    String
+    Time
+    Vector
+    -
+    Other
+  Purge Unused Channel Modifiers...
+  -
+  Apply
+  Apply Position
+  Apply Rotation
+  Apply Scale
+  Bake...
+  -
+  IK Apply
+  IK Remove
+  Create IK Up Vector
+  -
+  Face Camera
+    On
+    Off
+  -
+  Channels
+    Key Selected Channels = Key All
+    -
+    Add User Channel...
+    Edit User Channel...
+    Delete User Channel
+    -
+    Bake...
+    -
+    Remove Animation
+    Remove All Values
+    -
+    Select Input Items
+    Select Output Items
+    -
+    Drop Selected Channels
+  -
+  Settings
+    Scene Time Range... = Time Range...
+    Current Time Range...
+    -
+    Play Real Time
+    Sync Playback Drawing
+    End Behavior
+    Smooth Normals
+    Time Format
+    Frame Rate
+  -
+  Export MDD...
+  -
+  OdoCraft Extras
+    Key Position =
+    Key Rotation =
+    Key Scale =
+    Delete Key =
+    -
+    Store Pose =
+    Mirror Joints =
+Dynamics
+  Cache Simulation...
+  Preview at Current Time
+  Preview Animation
+  Clear Simulation Cache
+  Save Simulation
+  Load Simulation
+  -
+  Add Force
+    Curve Force
+    Drag Force
+    Linear Force
+    Radial Force
+    Turbulence Force
+    Vortex Force
+    Wind Force
+  -
+  Add Particle Item
+    Collector / Emitter
+    Curve Emitter
+    Dynamic Collider
+    Dynamic Fluid
+    Particle Flocking
+    Particle Operator
+    Particle Simulation
+    Radial Emitter
+    Source Emitter
+    Surface Emitter
+    Terminator
+  Add Feature
+  Remove Feature
+  Convert Particle Cache
+    Particles to Mesh
+    Particles from Mesh
+    Auto Update
+    -
+    Particles to Curves
+    Particles to Cloud
+  -
+  Make Active Rigid Body
+  Compound Rigid Body
+  Make Kinematic Rigid Body
+  Make Static Rigid Body
+  Make Soft Body
+  Apply Impulses
+  Remove Dynamics
+  -
+  Constraints
+    Hinge
+    Pin
+    Point
+    Sliding Hinge
+    Spring
+  -
+  Add Solver
+  Bake Dynamics Transforms
+Render
+  Render =
+  Render Current View =
+  Render Selected
+  Render All
+  Render Turntable...
+  Render Animation... =
+  Render Passes...
+  -
+  mPath QuickCam
+  -
+  Open Preview : preview | F8
+  Open Network View
+  Open Render Window : render
+  -
+  Open Progressive Baking
+  Bake to Render Outputs
+  Bake from Object to Render Outputs
+  Bake to Selected Texture
+  Bake from Object to Selected Texture
+  Bake All Bake Items
+  Bake Selected Bake Items
+  Bake Geometry Cache
+  -
+  New Texture Bake Item
+  New Render Output Bake Item
+  -
+  Enter Worker Mode
+  -
+  Render Region Tool
+  -
+  Add Per-Light Render Outputs
+  -
+  OdoCraft Extras
+    360 Picture =
+    360 Stereo Picture =
+    Side-by-Side Picture =
+Octane
+  OctaneRender Setup : shelf OctaneRender
+Layout
+  Switcher Bar
+    Show Switcher Bar
+    -
+    Top
+    Bottom
+    Left
+    Right
+    -
+    Show Collapsed Bar
+    Autohide
+  Recent Layouts...
+  Favorite Layouts...
+  Layouts
+    Animate : shelf Animate
+    Model : shelf Model
+    Paint : shelf Paint
+    Render : shelf Render
+    Setup : shelf Setup
+    Topology : shelf Topology
+    UV : shelf UV
+    VR : shelf VR
+    Odo : shelf Odo
+    Scripting : shelf Scripting
+    OctaneRender : shelf OctaneRender
+  Collapse/Expand Info Bar
+  -
+  Save
+  Save As...
+  Rename...
+  Clear
+  Restore
+  New...
+  Delete...
+  -
+  Lock Thumb Dragging
+  Lock Divider Dragging
+  -
+  Windows
+    New Window
+    -
+    Tabbed 3D
+    UV Window : uv
+    UV Editor : shelf UV
+  Palettes
+    New Palette
+    -
+    Curve Palette : tab Curve
+    Snaps Palette
+    Data Lists : low Lists
+    -
+    Utility
+    Network View
+    Command History
+    Scripting : shelf Scripting
+    -
+    Material Editor : right Shading
+    Color-Coords
+    -
+    Preview : preview | F8
+    Camera View = Camera
+    3D View = Perspective
+    Schematic
+    -
+    Model Tool Bar : bar
+    Sculpt and Paint Tool Bar
+    Setup Tool Bar
+    -
+    Item List : right Items
+    Shader Tree : right Shading
+    Images : right Images
+    Audio
+    Sculpting
+    Groups : right Groups
+    Channels : low Channels
+    Channel Links
+    -
+    Item Properties : low Properties
+    Tool Properties
+    Actors, Actions and Sets
+    Display and Assembly Properties
+    Multiresolution Mesh
+    -
+    Graph Editor
+    Gradient Editor
+    Action Layers
+    -
+    GL Capture Camera View
+    GL Capture Perspective View
+  Toggle Palettes
+  -
+  Manage Layout Switcher Classes
+    Create Class...
+    Delete Class...
+  Replace Layout's Switcher Icon With Snapshot
+  Replace Layout's Switcher Icon With Image...
+  -
+  OdoCraft Extras
+    Names on Tool Buttons : names
+    Tool Bar : bar
+    Only the View : wide
+    Four Views at Once : quad
+    Texture Map View : uv
+    Preview : preview
+    Timeline : time
+System
+  Preferences...
+  Form Editor
+  Input Editor
+  Advanced
+    Event Log
+    Activity Viewer
+  -
+  Reset Preferences
+  -
+  Open Project Folder
+  Open Content Folder
+  Open Preferences Folder
+  Open User Folder
+  Open User Configs Folder
+  Open User Scripts Folder
+  -
+  Create URL Preset
+  -
+  Evaluate...
+  Run Script... : shelf Scripting
+  -
+  Record Macro
+  Record UI Cmds
+    Automatic
+    Always
+    Never
+  -
+  Replay
+  Replay Repeat
+  Save to File...
+  Store in Config...
+  -
+  Clear Undos : forget
+  Clear History...
+  Clear Image Cache
+  -
+  Add Plug-in...
+Help
+  Activate Help : help | F1
+  -
+  About OdoCraft : about

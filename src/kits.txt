@@ -1,0 +1,566 @@
+@ Fusion
+& transform
+= Create Fusion
+Fusion-Ready Presets : nop ^Sphere > Cube : new Cube > Sphere : new Sphere > Cylinder : new Cylinder > Capsule : new Capsule > Toroid : new Toroid > Cone : new Cone
+New Fusion : fuse ^Fusion Union
+= Fusion Modes
+* Auto-Select : autoselect
+* Viewport Hauling
+= Set Mesh Role
+# Primary Mesh : role 1 ^Fusion Union | Subtract Mesh : role 2 ^Fusion Subtract | Intersect Mesh : role 3 ^Fusion Intersect
+# Surface Strip ^*net0 | Trim Strip ^*net1 | Open Strip ^*net2
++ Trim ^Fusion Subtract | Un-Trim ^Fusion Union
+-
+Clear Mesh Role : role 0 ^Cylinder
+= Viewport Shading Presets
+& shading
+= Additional Tools
+Select Source Meshes : sources ^Subdivision Surface
+Fusion Utilities ^Fusion Union
+= Convert Fusion
+Dup. & Convert to Mesh : unfuse copy ^Subdivision Surface
+Dup. & Convert to MeshOp ^Subdivision Surface
+Convert to Mesh Item : unfuse ^Subdivision Surface
+
+@ UV
+& moves
+#- Element Move = | Soft Drag = > Smooth = > Flex = | Smooth = | Relax =
+= Create
+UV Projection Tool = Planar Projection ^- > Cubic Projection = > Cylindrical Projection = > Spherical Projection = > Atlas Map =
+Project from View : uvview
+Unwrap Tool = Unwrap ^-
+Cut Map...
+= Spread
+! UV Peeler | UV Relax = Relax UVs ^-
+! UV Unwrap & Relax : uvspread
+Texel Density
+= Align
+# Align Top : uvalign 0 ^*up | Align Bottom : uvalign 1 ^*dn | Align Left : uvalign 2 ^*lf | Align Right : uvalign 3 ^*rt
+#- Turn Left = Rotate 90 ^Rotate 90 | Turn Half : uvturn 2 ^Rotate 90 | Turn Right : uvturn 3 ^Rotate 90 | Arrange Pieces = Pack UVs
++ Radial = Radial Align | Linear = Linear Align | Quick = Quick Align
++ Rectangle... | Orient Piece... | To Origin : uvorigin
+= Split & Sew
+# Sew Selected = ^*door0 | Split ^*door1 | Split Both Sides ^*door2 | Sew Both Sides ^*door3
+Split & Sew Tool
+# Sew Left ^*door4 | Sew Middle ^*door5 | Sew Right ^*door6
+# Split Left ^*door4 | Split Middle ^*door5 | Split Right ^*door6
+= Modify
+! Fit... = Fit UVs ^- | Pack... = Pack UVs ^-
++ Flip U = Flip U ^- | Flip V = Flip V ^-
++ Mirror U : uvmirror 0 | Mirror V : uvmirror 1
+= Symmetry
++ Symmetry: Off | Symmetrize...
+& uvcenter
+= Select
+#- Pieces = Connected ^*cross | Everything = All ^*sheet | Borders = Boundary ^*frame | Overlaps ^*half2
++ Errors... | Unmapped... : unmapped
+= Edit
+#- Copy UVs ^*cross2 | Paste UVs ^*cross2 | Move UVs to Map ^*cross2 | New UV Map ^*cross
+Transfer UV Positions
+Delete UVs = Clear UVs ^-
+Set Value
+-
+UDIM Indicator : udim
+
+@ Topology
+= Tools
+! Topology Pen =
+! Pen =
+! Topology Sketch = Retopo Sketch
+! Bridge =
+-
+! Topology Tweak = Element Move
+! Edge Slide = Slide
+! Smooth =
+-
+! Edge Slice =
+! Loop Slice =
+! Add Loop =
+! Contour ^Tube
+-
+! Retopo Guides ^Sketch
+= Commands
+Automatic Retopology = Automatic Retopology...
+-
+Convert to Triangles = Triple
+Convert to Quadrangles = Quadruple
+Grow Quads = Grow Quads...
+Subdivide = Subdivide Polygons...
+-
+Instance Mirror : mirrorcopy ^Instance
+Merge Instance : mergecopy ^Merge Polygons
+=~ Settings
+& lift
+
+@ Sculpt Tools
+Sculpt HUD
+= Tools
+! Push : b Push ^~Push | Inflate : b Inflate ^~Inflate
+! Fold ^~Carve | Clay : b Clay ^~Clay
+! Smooth : b Smooth ^~Smooth | Smudge : b Smudge ^~Smudge
+! Carve : b Carve ^~Carve | Scar : b Scar ^~Scar
+! Flatten : b Flatten ^~Flatten | Tangent Pinch : b Pinch ^~Pinch
+! Emboss ^~Clay | Attenuate ^~Push
+! Spin : b Spin ^~Spin | Move : b Move ^~Move
+= Mask
+Paint : b Mask ^~Mask
+Smooth ^~Mask
+Scale Down ^~Mask
+-
+Erase : maskerase ^~Mask
+Set Value : b Mask ^~Mask
+? Enable Mask : maskon
+? Invert Mask : maskflip
+% Mask Opacity ; 100 %
+Clear Mask : maskclear ^~Mask
+-
+Bake Falloff ^Weight
+= Brush
+& tips
+Save Brush Preset...
+-
+Nozzle
+Image Ink
+= Settings
+? Multiresolution
+% Max Level ; 2
+% Current Level ; 0
+-
+? Lock Borders
+? Lock Corners
+Background Constraint =
+
+@ Paint Tools
+! Airbrush : b Airbrush ^~Airbrush | Paintbrush : b Paintbrush ^~Paintbrush
+! Eraser : b Eraser ^~Eraser | Clone ^*stamp
+! Smudge : b Smudge Paint ^~Smudge Paint | Fill : b Fill ^~Fill
+! Line ^Curve | Lasso ^Sketch
+! Radial Grad... ^~Gradient | Linear Grad... : b Gradient ^~Gradient
+! Blur : b Blur ^~Blur | Sharp : b Sharpen ^~Sharpen
+-
+& tips
+Save Brush Preset...
+-
+Nozzle
+-
+Image Ink
+Parametric Ink
+Random Ink
+Projection Ink
+
+@ Hair Tools
+! Blow ^Hair Guide | Smooth ^Hair Guide
+! Comb ^Hair Guide | Move ^Hair Guide
+! Curl ^Hair Guide | Separate ^Hair Guide
+! Stretch ^Hair Guide | Root Puff ^Hair Guide
+& tips
+Save Brush Preset...
+-
+% Tip Falloff ; 175 %
+-
+? Deferred Fur Update
+? Affect Back Facing Polygons
+? Collide with Base Surface
+% Collide offset ; 0 m
+= Guides
+Create Guides ^Hair Guide
+Sketch Guides ^Hair Guide
+Edit Guides ^Hair Guide
+Tack Guides ^Hair Guide
+Set Guide Color ^Hair Guide
+-
+Assign Set
+? Auto Hide
+-
+Hide Selected Guides
+Hide Unselected Guides
+Unhide Guides
+= Fur Image Maps
+Add Fur Vector Texture
+Add Fur Direction Texture
+Add Fur Length Texture
+
+@ Vertex Map Tools
+! Paint : b Weight ^~Weight
+! Smooth ^~Weight
+! Scale Down ^~Weight
+-
+! Erase : weighterase ^~Weight
+! Set Value : setvalue ^~Weight
+-
+? Live Deformers : deform
+& tips
+Save Brush Preset...
+-
+! Nozzle ^*noise
+-
+! New Weight Map : newmap ^~Weight
+
+@ Particle Tools
+! Particles To Mesh ^Scatter Clone
+! Particles From Mesh ^Scatter Clone
+! Particles To Curves ^Curve Clone
+-
+? Particle Auto Update
+-
+! Smooth ^~Smooth
+! Smudge ^~Smudge
+! Move ^~Move
+! Pinch ^~Pinch
+! Tangent Pinch ^~Pinch
+! Spin ^~Spin
+! Flatten ^~Flatten
+-
+! Size ^Uniform Scale
+! Dissolve ^*noise
+-
+! Particle Paint ^~Airbrush
+-
+& tips
+Save Brush Preset...
+-
+! Nozzle ^*noise
+! Image Ink ^Load Texture...
+
+@ Utilities
+! Add Color Texture = New Texture
+! Add Displacement Texture ^New Texture
+! Add Mask Texture ^New Texture
+! Add Fur Texture ^New Texture
+= Commands
+Geometry to Brush
+Relax Mesh = Relax Mesh...
+Copy to Morph
+Convert to Multiresolution
+Background to Multiresolution
+= Image Processing
+Invert Image : image invert
+Clear Image : image clear
+Expand UV Seams
+Convert to Vector Displacement
+Set Resolution
+Flatten Layers
+
+@ Setup
+& head
+= Draw
+# Curve = | Bezier = | B-Spline = | Skeleton =
+= Hierarchy
+Compensation ^*dot
+! Parent = | Unparent =
+! Insert ^Parent | Extract ^Unparent
+Parent to Group Locator : group | Ctrl-G
+= Align
+! Align... ^Match Rotation
+= Match
+# Match Position = | Match Rotation = | Match Scale = | Match All : matchall ^Transform
+= Set
+# Set Position ^Move | Set Rotation ^Rotate | Move Pivot ^Pivot to Center
+= Work Plane
++ Align : planefit | Reset : plane
+# Align Work Plane to Selection : planefit ^Ground Align | Align Item to Work Plane ^Quick Align
+! Align to Work Plane...
+= Mirror
+# Mirror Joints = | Mirror Joints on Y ^Mirror Joints | Mirror Joints on Z ^Mirror Joints
+# Mirror Item on X : mirror 0 ^Mirror | Mirror Item on Y : mirror 1 ^Mirror | Mirror Item on Z : mirror 2 ^Mirror
+= Measure
+Dimensions = > Ruler = > Protractor =
+
+@ Constraints
+& head
+Draw Curve = Curve > Bezier = > B-Spline =
+-
+Compensation ^*dot
+= Dynamic Parenting
+! Add Parent ^Parent
+$ Set Parent ; ...
+= Transform
+! Position = Position Constraint | Rotation = Rotation Constraint
+! Scale = Scale Constraint | Direction = Direction Constraint
+= Geometry
+! Vertex Posi... ^Position Constraint | Vertex Nor... ^Direction Constraint
+! Edge Position ^Position Constraint | Edge Normal ^Direction Constraint
+! Poly Position ^Position Constraint | Poly Normal ^Direction Constraint
+= Curve
+! Path = Path Constraint
+! Path Position ^Path Constraint | Path Normal ^Path Constraint
+= Intersect
+! Intersect Line: Two Items ^Path Constraint
+! Intersect Line: Linear Curve ^Path Constraint
+! Plane ^Ground Align | Surface ^Ground Align
+= Particle
++ Particle Position | Particle Rotation
+UV
+= Up Vector
+! Assign Up Vector ^Direction Constraint
+! Assign Axis Up Vector ^Direction Constraint
+= Apply
++ Position ^Key Position | Rotation ^Key Rotation | Scale ^Key Scale
+& links
+
+@ Inverse Kinematics
+& head
+= Full Body IK
+! Assign IK ^Skeleton
+! Remove IK ^Skeleton
+! Update Rest Pose ^Skeleton
+-
+! Add to Chain ^Skeleton
+! Remove from Chain ^Skeleton
+-
+! Add Goal ^Cube
+! Assign Goal ^Skeleton
+-
+! Add Position Task ^Skeleton
+! Remove Position Task ^Skeleton
+-
+! Add Orientation Task ^Skeleton
+! Remove Orientation Task ^Skeleton
+= Planar IK
+! Apply IK ^Skeleton
+! Create IK Up Vector ^Skeleton
+-
+! Toggle IK/FK ^Skeleton
+= Utility
+! Select IK Solvers ^Skeleton
+-
+! Disable IK ^Skeleton
+! Update Rest Pose (All) ^Skeleton
+! Update Rest Pose (Selected) ^Skeleton
+
+@ Deformers
+& head
+Bind = Bind Mesh
+= Create
+$ ; New Deform Item
+$ ; Add Falloff Deformer
+-
+Normalizing Folder
+Deform Folder
+= Apply Mesh Deformer
+! Transform ^Transform | Rotation ^Rotate
+! Spline ^B-Spline | Bezier ^Bezier
+! Bend ^Bend | Twist ^Twist
+! Magnet ^Push | Curve Con... ^Curve
+! Lattice ^Quantize | Wrap ^Subdivision Surface
+! Lag ^Smooth Shift | Slack ^Smooth
+! Morph ^~Inflate | MDD File ^Cube
+= Container
+Create Weight Container
+Create Morph Container
+Add Points
+Remove Points
+Add Items
+Remove Items
+
+@ Weighting
+& head
+New Weight Map : newmap ^~Weight
+& maps
+-
+! Adjust Weights ^~Weight
+-
+! Paint : b Weight ^~Weight
+! Smooth ^~Weight
+! Scale Down ^~Weight
+-
+! Erase : weighterase ^~Weight
+! Set Value : setvalue ^~Weight
+-
+& tips2
+? Live Deformers : deform
+-
+Isolate Weights
+Smooth Selected : mapsmooth
+-
+Cull...
+Clear : mapclear
+Delete... : mapdelete
+
+@ Controls
+& head
+! Channel Handle
+= Command Regions
+Disable Command Regions
+! Command Region ^Set Part
+Assign Command Region...
+-
+$ Name ;
+$ Item to Select ; (none)
+$ Command ;
+$ Color ; 0.0 0.0 0.0
+-
+Select by Name...
+#- Select Region ^*ball | Add to Region ^*ball | Remove from Region ^*ball | Edit Region ^*ball
+Add from Selection
+-
+Clear by Name...
+Clear from Selection
+= Nodal Command Regions
+? Draw All Mesh Items
+? Draw Selected Mesh Items
+? Draw Selected Command Region Items
+Select Orphaned Items
+
+@ Dynamics
+& head
+= Rigid Body
+! Active ^*blue
+! Compound ^*blue
+! Kinematic ^*blue
+! Static ^*blue
+= Soft Body
+! Soft Body ^*blue
+! Make Anchors ^*blue
+= General
+Procedural Shatter
+Constraint Modifier
+Make Dynamic Curves
+Emit On Collision
+= Scripts
+Dynamic Curves as Hair
+= Constraints
+Pin
+Point
+Hinge
+Slide Hinge
+Spring
+= Forces & Falloffs
+Wind
+Radial
+
+@ Particles
+& head
+= Particles
+! Radial Emitter ^*burst
+! Surface Emitter ^*burst
+! Curve Emitter ^*burst
+! Source Emitter ^*burst
+-
+Particle Operator
+Collector / Emitter
+-
+Flocking
+Dynamic Collider
+Dynamic Fluid
+Terminator
+= Particle Modifiers
+Generator
+Basic
+Random
+Step
+Sieve
+Expression
+Look At
+Audio
+= Forces & Falloffs
+Wind
+Radial
+
+@ Rename Properties
+& head
+& rename
+
+@ Animate Tools
+& head
+= Tools
+# Select Joints : items joint ^Skeleton | Command Region ^Set Part | Time Tool ^*clock | Skeleton =
+# Insert Key = Key All ^Key All > Key Position = > Key Rotation = > Key Scale = | Remove Key = Delete Key | Dynamic Parenting ^Parent | Motion Path = Path Constraint
+= Commands
+Audio
+Preview GL = Render Animation... ^Render Animation...
+= Actors
+Actors
+$  ; (none)
+= Actions
+Actions
+$  ; (none)
+? Auto Fit
+= Action Layers
++ Palette... | Layers Enabled
+Action Layers
+$  ; ...
++ Solo | Mute | Lock
+= Poses
+& poses
+=~ Channel Sets
+$  ; (none)
+=~ Key Sets
+$  ; (none)
+=~ Retargeting
+Assign Actor
+
+@ Vertex Map
+& game
+! Create New Vertex Map : newmap ^~Weight
+! Pop Out Vertex Tools : tab Vertex ^Create Vertex
+! Smoothing Group Manager ^Sphere
+= Hard Edge Smoothing
+! Harden ^Edge Crease Tool | Automatic
+! Soften ^Sphere | Automatic
+% Angle ; 40.0 °
+! Select Hard... = Sharp... ^Sharp Edges | Select Soft... ^Sharp Edges
+= Hard Edge Tools
+Convert to Hard Edges
+= Normal Map Tools
+Transfer Normals
++ Morph to Nor... | (none)
+=~ Normal Map Name
+$ Name ;
+= Morph Map Tools
+Morph Push Tool
+? Enable Morphs (Current Viewport)
+? Draw Settings (Current Viewport)
+= Mesh Tangents
+Create Current Preset Tangent Basis
+
+@ Baking
+& game
+! Baking Wizard ^Render
+-
+! Bake Selected ^Render | Bake All ^Render
+= Create Bake Items
+New Texture Bake Item
+New Render Output Bake Item
+= Assign Target Meshes
++ Add | Remove
+= Assign Source Meshes
++ Add | Remove
+= Assign Outputs
++ Add | Remove
+= Assign Texture Outputs
++ Add | Remove
+= Assign Render Outputs
++ Add | Remove
+
+@ Presets
+& game
+$ Project Preset ; (none)
+$ Additional Path ;
+$ FBX Preset ; (none)
+-
+Evaluated Preset Values
+= Action Exporter
+Action Exporter Tree
+Export
+Action Exporter Settings
+= Edit Presets
+Edit FBX Presets...
+Edit Project Presets...
+Edit Normal Map Presets...
+
+@ Workbench
+& bench
+
+@ Octane
+& kernels
+= Pictures
+! Render =
+! Render Animation... =
+= Scene
+! New Directional Light =
+! New Point Light =
+! Set Material... =
+! Load Texture... =
+= Hand Over
+! Export OBJ... = ^Save Texture...

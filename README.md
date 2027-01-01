@@ -1,2 +1,93 @@
 # OdoCraft
 Open Source 3D modelling Application
+
+<img src="assets/logo.png" alt="The OdoCraft logo" width="200">
+
+OdoCraft is a free program for building, painting, animating and rendering 3D models.
+It is written from scratch in Rust. So far it has only been tried on Windows.
+
+> **Early version (0.1.0).** Expect rough edges, and keep backups of scenes you care about.
+
+## Features
+- **Modelling:** points, edges and polygons, basic shapes, bevels, extrusions, loops, slices, curves, text, booleans and subdivision surfaces
+- **Fusion:** joins bodies with rounded transitions and rebuilds the surface as even quads
+- **Deforming and duplicating:** tools with falloffs, mirror, arrays, instances and replicators
+- **Shading:** a shader tree with materials, pictures, patterns and gradients
+- **Rendering:** a path-traced preview that updates while you work
+- **UV maps and painting:** unwrapping, packing, sculpting, texture painting and weight maps
+- **Animation:** key frames, links between items, and bones
+- **Scripting:** small [Rhai](https://rhai.rs) programs that drive the modeller
+
+## Build and run
+1. Install a current stable version of Rust from <https://rustup.rs>.
+2. Get the code and start it:
+
+```
+git clone https://github.com/BanditIntInc/OdoCraft.git
+cd OdoCraft
+cargo run --release
+```
+
+The first build takes a few minutes. On Windows the finished program is `target/release/odocraft.exe`.
+
+To open a file straight away, add its path: `cargo run --release -- scene.ocraft`
+
+## Getting around
+
+| Action | Input |
+| --- | --- |
+| Orbit / pan / zoom | Alt + drag / Alt + Shift + drag / Alt + Ctrl + drag (left button) |
+| Points / edges / polygons / materials / items | `1` / `2` / `3` / `4` / `5` |
+| Next selection mode | `Space` |
+| Move / rotate / scale | `W` / `E` / `R` |
+| Bevel | `B` |
+| Extrude | `Shift+X` |
+| Loop slice | `Alt+C` |
+| Select loop / ring | `L` / `Alt+L` |
+| Subdivision surface on or off | `Tab` |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+
+## File formats
+
+| Format | Open | Save or export |
+| --- | --- | --- |
+| `.ocraft` (OdoCraft's own) | yes | yes |
+| `.lxo` | yes | yes, see below |
+| `.lxl`, `.lxp` | yes | no |
+| `.obj` | yes | yes |
+| `.stl` | no | yes |
+
+Files saved as `.lxo` have only been read back by OdoCraft itself. When you save over a file that came from
+another program, a copy of it is kept beside the new one.
+
+## Scripting
+The Scripting tab runs small programs. This one builds a flight of stairs:
+
+```
+clear();
+let steps = 10;
+for i in 0..steps {
+  tool("Cube", #{
+    "Position Y": 0.1 + i * 0.2, "Position Z": -0.3 * i,
+    "Size X": 1.2, "Size Y": 0.2, "Size Z": 0.3
+  });
+}
+print(`${count_polygons()} polygons`);
+```
+
+## What does not work yet
+Entries shown in grey are not built yet, among them hair, dynamics, particles and several palettes.
+
+## Tests
+```
+cargo test
+```
+Tests that need sample scenes from another program are skipped when those are not installed.
+
+## Contributing
+Bug reports and pull requests are welcome. Most source files in `src/` start with a short note on what they do;
+`src/app.rs` holds the program's state and commands and is a good place to begin.
+Please run `cargo test` before sending a change.
+
+## License
+[MIT](LICENSE)
