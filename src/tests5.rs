@@ -43,7 +43,7 @@ fn put(s: &mut Scene, kind: Kind, up: u32, above: Option<u32>, effect: &str) -> 
 fn new_scene_has_the_usual_layers() {
     let s = Scene::start();
     let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
-    assert_eq!(l, ["Alpha Output", "Final Color Output", "Base Shader", "Base Material"], "the same four as in the original, from top to bottom");
+    assert_eq!(l, ["Alpha Output", "Final Color Output", "Base Shader", "Base Material"], "the four of a new scene, from top to bottom");
     let e: Vec<&str> = s.kids(RENDER).rev().map(|l| effect_name(&l.effect)).collect();
     assert_eq!(e, ["Alpha", "Final Color", "Full Shading", "(all)"]);
     assert_eq!(s.kids(ENV).count(), 1);
@@ -547,35 +547,28 @@ fn everything_shows_its_form() {
 }
 
 #[test]
-fn original_scenes_keep_their_trees() {
-    let root = std::path::Path::new(r"C:\Program Files\Modo17.0v6\modo");
-    if !root.exists() {
+fn sample_scenes_keep_their_trees() {
+    let all = crate::tests::samples(&["lxo", "lxl", "lxp"]);
+    if all.is_empty() {
         return;
     }
-    let mut todo = vec![root.to_path_buf()];
     let (mut groups, mut files, mut nested, mut images) = (0, 0, 0, 0);
-    while let Some(d) = todo.pop() {
-        for f in std::fs::read_dir(d).into_iter().flatten().flatten().map(|f| f.path()) {
-            if f.is_dir() {
-                todo.push(f);
-            } else if f.extension().is_some_and(|e| ["lxo", "lxl", "lxp"].contains(&e.to_string_lossy().to_lowercase().as_str())) {
-                let Ok((s, _)) = crate::io::open(&f) else { continue };
-                files += 1;
-                let mut t = s.clone();
-                t.check_layers();
-                t.settle();
-                assert_eq!(t.layers, s.layers, "{f:?} comes in sound");
-                let group = |l: &&Layer| matches!(l.kind, Kind::Group { .. });
-                groups += s.layers.iter().filter(group).count();
-                nested += s.layers.iter().filter(group).filter(|l| s.layer(l.up).is_some()).count();
-                images += s.layers.iter().filter(|l| matches!(l.kind, Kind::Image { .. })).count();
-                assert!(!s.outputs().is_empty(), "{f:?} can be rendered");
-                if f.file_name().unwrap().to_string_lossy() == "Fusion Dmo-M bisectSimple.lxo" {
-                    let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
-                    assert_eq!(l.len(), 9, "{l:?}");
-                    assert_eq!((l[2].as_str(), l[8].as_str()), ("Base Shader", "Base Material"));
-                }
-            }
+    for f in all {
+        let Ok((s, _)) = crate::io::open(&f) else { continue };
+        files += 1;
+        let mut t = s.clone();
+        t.check_layers();
+        t.settle();
+        assert_eq!(t.layers, s.layers, "{f:?} comes in sound");
+        let group = |l: &&Layer| matches!(l.kind, Kind::Group { .. });
+        groups += s.layers.iter().filter(group).count();
+        nested += s.layers.iter().filter(group).filter(|l| s.layer(l.up).is_some()).count();
+        images += s.layers.iter().filter(|l| matches!(l.kind, Kind::Image { .. })).count();
+        assert!(!s.outputs().is_empty(), "{f:?} can be rendered");
+        if f.to_string_lossy().ends_with("bisectSimple.lxo") {
+            let l: Vec<String> = s.kids(RENDER).rev().map(|l| s.layer_name(l)).collect();
+            assert_eq!(l.len(), 9, "{l:?}");
+            assert_eq!((l[2].as_str(), l[8].as_str()), ("Base Shader", "Base Material"));
         }
     }
     println!("{files} files, {groups} groups, {nested} nested, {images} image maps");

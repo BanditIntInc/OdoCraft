@@ -98,7 +98,7 @@ pub fn rows(t: LeftTab) -> Vec<(&'static str, Vec<Row>)> {
         LeftTab::Curve => vec![
             ("Tools", vec![t_(K::Bezier), t_(K::Curve), t_(K::BSpline), t_(K::Sketch), p("Retopo Sketch")]),
             ("", vec![t_(K::SolidSketch), t_(K::Tube), t_(K::Loft)]),
-            ("", vec![No("Hair Guide", "Hair Guide")]),
+            ("", vec![t_(K::GuideMake)]),
             ("Commands", vec![No("Set Curves Color", ""), f(F::Freeze), x(Ext::Winding)]),
             ("", vec![x(Ext::CurveOpen), x(Ext::CurveClose), x(Ext::CurveFill), x(Ext::EdgesToCurves)]),
             ("", vec![s(6), s(7)]),
@@ -192,6 +192,7 @@ pub fn shown(t: LeftTab, c: Cmd) -> Option<&'static str> {
             },
         },
         (LeftTab::Curve, _) => match c {
+            Cmd::Tool(K::GuideMake) => "Hair Guide",
             Cmd::X(Ext::CurveOpen) => "Make Open Curve",
             Cmd::X(Ext::CurveClose) => "Make Closed Curves",
             Cmd::X(Ext::CurveFill) => "Make Curve Fill",

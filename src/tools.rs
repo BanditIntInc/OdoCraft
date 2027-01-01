@@ -149,6 +149,7 @@ kinds! {
     EdgeExtrude "Edge Extrude", EdgeRelax "Edge Relax", Tear "Tear", Spike "Spike", ScaleOffset "Scale Offset", Reduction "Reduction",
     FillQuads "Fill Quads", GrowQuads "Grow Quads", SubdivEdges "Subdivide Edges", CurveOffset "Offset Curve", Loft "Patch", Retopo "Automatic Retopology",
     Paste "Paste Tool", Crease "Edge Crease Tool",
+    GuideMake "Create Guides", GuideEdit "Edit Guides", GuideTack "Tack Guides",
 }
 
 /// Which handles a tool shows in the view.
@@ -242,6 +243,9 @@ impl Kind {
             FillQuads => (Some("turn"), None),
             GrowQuads => (Some("width"), None),
             SubdivEdges | CurveClone | Scatter => (Some("count"), None),
+            GuideMake => (Some("len"), Some("mix")),
+            GuideEdit => (Some("strength"), None),
+            GuideTack => (Some("angle"), None),
             Text => (Some("size"), Some("depth")),
             Paste => (Some("cx"), Some("cy")),
             _ => (None, None),
@@ -551,6 +555,11 @@ impl ViewInfo {
         let q = self.mvp * p.extend(1.0);
         (Vec2::new((q.x / q.w * 0.5 + 0.5) * self.size.x, (0.5 - q.y / q.w * 0.5) * self.size.y), q.w)
     }
+    /// The way the view looks.
+    pub fn dir(&self) -> Vec3 {
+        let m = self.mvp.inverse();
+        (m.project_point3(Vec3::new(0.0, 0.0, 0.9)) - m.project_point3(Vec3::new(0.0, 0.0, 0.1))).normalize_or(-Vec3::Z)
+    }
 }
 
 impl Falloff {
@@ -669,7 +678,7 @@ impl Default for Cx {
 
 pub fn euler(r: Vec3) -> Quat {
     let r = r * (std::f32::consts::PI / 180.0);
-    // Turns about Z first, then X, then Y, which is the order the original stores ("zxy").
+    // Turns about Z first, then X, then Y, which is the order LXO files store ("zxy").
     Quat::from_rotation_y(r.y) * Quat::from_rotation_x(r.x) * Quat::from_rotation_z(r.z)
 }
 pub fn to_euler(q: Quat) -> Vec3 {

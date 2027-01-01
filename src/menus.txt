@@ -465,13 +465,13 @@ Item
     Remove Spline Knot
     Trim Point Weights
   Replicators
-    Add Replicator
+    Add Replicator : grain replicate
     Scatter Replicas = Replica Scatter
-    Freeze Replicator
-    Replicator Face Camera
+    Freeze Replicator : grain freeze
+    Replicator Face Camera : grain face
     Freeze Surface Generator
-    Freeze Particle Generator
-    Instance to Replicator
+    Freeze Particle Generator : grain freeze
+    Instance to Replicator : grain fromcopy
   References
     Edit Reference Overrides...
     Edit Item Overrides...
@@ -759,29 +759,29 @@ Texture
   Paint Tools
     Airbrush Tool : brush Airbrush
     Eraser Tool : brush Eraser
-    Clone Tool
-    Line Tool
+    Clone Tool : brush Clone
+    Line Tool : brush Paint Line
     Linear Gradient Tool : brush Gradient
-    Radial Gradient Tool
+    Radial Gradient Tool : brush Radial Gradient
   Sculpt Tools
     Push : brush Push
     Smooth : brush Smooth
     Carve : brush Carve
     Flatten : brush Flatten
-    Fold
+    Fold : brush Fold
     Inflate : brush Inflate
     Smudge : brush Smudge
     Move : brush Move
     Tangent Pinch : brush Pinch
     Center Pinch
     Scar : brush Scar
-    Emboss
-    Attenuate
+    Emboss : brush Emboss
+    Attenuate : brush Attenuate
     Spin : brush Spin
     -
-    Paint
-    Smooth
-    Scale Down
+    Paint : brush Mask
+    Smooth : brush Smooth Mask
+    Scale Down : brush Scale Mask
     -
     Erase
     Set Value
@@ -805,7 +805,7 @@ Texture
   Add Blank Color Texture... = New Texture
   Add Displacement Texture...
   Add Vector Displacement Texture...
-  Add Fur Texture...
+  Add Fur Texture... : hair tex furVector
   -
   Convert to Multiresolution
   -
@@ -1009,42 +1009,43 @@ Animate
     Mirror Joints =
 Dynamics
   Cache Simulation...
-  Preview at Current Time
-  Preview Animation
-  Clear Simulation Cache
+  Preview at Current Time : grain now
+  Preview Animation : grain play
+  Clear Simulation Cache : grain clear
   Save Simulation
   Load Simulation
   -
   Add Force
-    Curve Force
-    Drag Force
-    Linear Force
-    Radial Force
-    Turbulence Force
-    Vortex Force
-    Wind Force
+    Curve Force : grain new force.curve
+    Drag Force : grain new force.drag
+    Linear Force : grain new force.linear
+    Newton Force : grain new force.newton
+    Radial Force : grain new force.radial
+    Turbulence Force : grain new force.turbulence
+    Vortex Force : grain new force.vortex
+    Wind Force : grain new force.wind
   -
   Add Particle Item
     Collector / Emitter
-    Curve Emitter
-    Dynamic Collider
+    Curve Emitter : grain new curveEmitter
+    Dynamic Collider : grain new dynamicCollider
     Dynamic Fluid
-    Particle Flocking
+    Particle Flocking : grain new flockingOp
     Particle Operator
-    Particle Simulation
-    Radial Emitter
-    Source Emitter
-    Surface Emitter
-    Terminator
+    Particle Simulation : grain new particleSim
+    Radial Emitter : grain new radialEmitter
+    Source Emitter : grain new sourceEmitter
+    Surface Emitter : grain new surfEmitter
+    Terminator : grain new terminator
   Add Feature
   Remove Feature
   Convert Particle Cache
-    Particles to Mesh
-    Particles from Mesh
-    Auto Update
+    Particles to Mesh : grain tomesh
+    Particles from Mesh : grain frommesh
+    Auto Update : grain auto
     -
-    Particles to Curves
-    Particles to Cloud
+    Particles to Curves : grain tocurves
+    Particles to Cloud : grain tocloud
   -
   Make Active Rigid Body
   Compound Rigid Body

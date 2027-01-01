@@ -78,6 +78,7 @@ impl Item {
             (9, _) => self.along,
             (_, What::Light(l)) => l.power,
             (_, What::Camera(k)) => k.focal,
+            (_, What::Grains(g)) => g.p.f("rate"),
             _ => 0.0,
         }
     }
@@ -92,6 +93,7 @@ impl Item {
             (9, _) => self.along = v,
             (_, What::Light(l)) => l.power = v.max(0.0),
             (_, What::Camera(k)) => k.focal = v.max(1e-4),
+            (_, What::Grains(g)) => g.p.set("rate", v),
             _ => {}
         }
     }
@@ -158,6 +160,11 @@ pub fn axes(m: Mat4) -> Mat3 {
 impl Scene {
     /// Puts every item where its keys say it is at a moment.
     pub fn go_to(&mut self, t: f32) {
+        self.key_to(t);
+        self.follow();
+        self.settle_dust();
+    }
+    pub fn key_to(&mut self, t: f32) {
         self.time.now = t;
         for i in &mut self.items {
             for k in std::mem::take(&mut i.keys) {
@@ -167,7 +174,6 @@ impl Scene {
                 }
             }
         }
-        self.follow();
     }
     /// Lets linked items follow their partners.
     pub fn follow(&mut self) {
@@ -181,7 +187,13 @@ impl Scene {
                 let base = up.map(|u| self.world(u)).unwrap_or(Mat4::IDENTITY);
                 let back = base.inverse();
                 match l.kind {
-                    LinkKind::Position => self.items[n].pos = back.transform_point3(target.w_axis.truncate() + l.off),
+                    LinkKind::Position => {
+                        // A parent that is flat has no inverse; the item then stays where it was.
+                        let p = back.transform_point3(target.w_axis.truncate() + l.off);
+                        if p.is_finite() {
+                            self.items[n].pos = p;
+                        }
+                    }
                     LinkKind::Rotation => {
                         let q = Quat::from_mat3(&(axes(base).transpose() * axes(target)));
                         self.items[n].rot = to_euler(q) + l.off;
@@ -203,7 +215,10 @@ impl Scene {
                         let Some(c) = m.curves.first() else { continue };
                         let p: Vec<Vec3> = crate::curve::sample(&m, c, 24).into_iter().map(|p| target.transform_point3(p)).collect();
                         let (p, d) = crate::curve::at(&p, along);
-                        self.items[n].pos = back.transform_point3(p + l.off);
+                        let q = back.transform_point3(p + l.off);
+                        if q.is_finite() {
+                            self.items[n].pos = q;
+                        }
                         if !self.items[n].cons.iter().any(|c| c.on && c.kind == LinkKind::Aim) {
                             let x = Vec3::Y.cross(-d).normalize_or(Vec3::X);
                             let m = Mat3::from_cols(x, (-d).cross(x), -d);

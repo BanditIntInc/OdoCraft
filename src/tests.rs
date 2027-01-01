@@ -46,6 +46,18 @@ fn run(k: Kind, m: &Mesh, mode: Mode, set: &[(&str, f32)]) -> Mesh {
     evaluate(k, m, &p, &Cx { mode, ..Default::default() }).unwrap()
 }
 
+/// Copies whose turn and size compound past the number range are refused, not placed at infinity.
+#[test]
+fn copies_that_grow_too_far_are_refused() {
+    let mut p = Kind::Clone.defaults();
+    p.set("count", 300.0);
+    p.set("scale", 1.5);
+    match crate::dup::places(Kind::Clone, &cube(), &p, &Cx::default()) {
+        Ok(l) => assert!(l.iter().all(|(r, d)| r.x_axis.is_finite() && r.y_axis.is_finite() && r.z_axis.is_finite() && d.is_finite())),
+        Err(e) => assert!(!e.is_empty()),
+    }
+}
+
 #[test]
 fn default_shapes() {
     let v = |k: Kind| {
@@ -251,7 +263,7 @@ fn copies_and_sweeps() {
     let a = run(Kind::Array, &cube(), Mode::Poly, &[("nx", 3.0), ("ny", 2.0), ("nz", 1.0), ("ox", 2.0), ("oy", 2.0)]);
     closed(&a, "array");
     assert_eq!(a.polys.len(), 36);
-    // Left alone it makes 2 x 1 x 2 copies, like the original.
+    // Left alone it makes 2 x 1 x 2 copies.
     assert_eq!(run(Kind::Array, &cube(), Mode::Poly, &[]).polys.len(), 24);
     let r = run(Kind::RadialArray, &cube(), Mode::Poly, &[("cx", 3.0), ("count", 5.0)]);
     closed(&r, "radial array");
@@ -603,21 +615,29 @@ fn weight_maps_are_bounded() {
     assert!(!scene::room_for_map(&maps, "W0", 1), "names are not repeated");
 }
 
-/// Opens every scene that ships with the original, when it is installed.
-#[test]
-fn original_scenes() {
-    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
+/// Every file with one of these endings in the folder that `ODOCRAFT_SAMPLES` names and the folders in it.
+/// Nothing when it is not set; the tests that need sample scenes then have nothing to check.
+pub fn samples(ends: &[&str]) -> Vec<std::path::PathBuf> {
+    let Some(root) = std::env::var_os("ODOCRAFT_SAMPLES") else { return vec![] };
+    let root = std::path::PathBuf::from(root);
+    assert!(root.is_dir(), "ODOCRAFT_SAMPLES is no folder: {}", root.display());
+    let (mut todo, mut out) = (vec![root], vec![]);
+    while let Some(d) = todo.pop() {
+        for p in std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()) {
             if p.is_dir() {
-                walk(&p, out)
-            } else if p.extension().is_some_and(|x| x == "lxo" || x == "lxl") {
+                todo.push(p)
+            } else if p.extension().is_some_and(|x| ends.contains(&x.to_string_lossy().to_lowercase().as_str())) {
                 out.push(p)
             }
         }
     }
-    let mut l = vec![];
-    walk(std::path::Path::new("C:/Program Files/Modo17.0v6/modo"), &mut l);
+    out
+}
+
+/// Opens every sample scene.
+#[test]
+fn sample_scenes() {
+    let l = samples(&["lxo", "lxl"]);
     let mut n = 0;
     for p in &l {
         let (s, note) = io::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));

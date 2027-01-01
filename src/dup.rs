@@ -194,6 +194,10 @@ pub fn places(k: Kind, m: &Mesh, p: &Params, cx: &Cx) -> Result<Vec<Place>, Stri
         }
         _ => {}
     }
+    // Compounded turns and sizes can overflow; such a place is refused here, before any copy is made of it.
+    if l.iter().any(|(r, d)| !(r.x_axis.is_finite() && r.y_axis.is_finite() && r.z_axis.is_finite() && d.is_finite())) {
+        return Err("These values are too extreme for this shape".into());
+    }
     Ok(l)
 }
 
@@ -505,6 +509,14 @@ impl App {
                 }
                 if let What::Instance(o) | What::Replica(o, _) = &mut t.what {
                     *o = to.get(o).copied().unwrap_or(*o);
+                }
+                if let Some(f) = &mut t.feed {
+                    f.from = to.get(&f.from).copied().unwrap_or(f.from);
+                }
+                if let What::Grains(g) = &mut t.what {
+                    for o in [&mut g.of, &mut g.sim] {
+                        *o = o.map(|o| to.get(&o).copied().unwrap_or(o));
+                    }
                 }
             }
         }

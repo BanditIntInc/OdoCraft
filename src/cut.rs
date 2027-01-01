@@ -5,6 +5,13 @@ use crate::mesh::*;
 use crate::ops::{Uf, loops_of};
 use glam::{DVec3, Vec2, Vec3};
 use rayon::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+/// Cuts may cross each other, so their number can multiply. Beyond these numbers of pieces a cut is given up:
+/// for one polygon, and for all of them together.
+const PIECES: usize = 30_000;
+const PIECES_ALL: usize = 600_000;
+const TOO_MANY: &str = "That would cut the surface into far too many pieces; use fewer or simpler shapes";
 
 /// A surface used as a blade.
 pub struct Blade {
@@ -80,8 +87,8 @@ fn covered(p: DVec3, q: DVec3, segs: &[(DVec3, DVec3)], eps: f64) -> bool {
     done >= len - eps
 }
 
-/// Cuts one polygon along everything that crosses it. None when nothing does.
-fn slice(c: &[DVec3], b: &Blade, eps: f64) -> Option<Vec<Part>> {
+/// Cuts one polygon along everything that crosses it. None when nothing does, an error when there is no end to it.
+fn slice(c: &[DVec3], b: &Blade, eps: f64, spent: &AtomicUsize) -> Result<Option<Vec<Part>>, ()> {
     let (mut lo, mut hi) = (c[0], c[0]);
     c.iter().for_each(|p| {
         lo = lo.min(*p);
@@ -91,7 +98,7 @@ fn slice(c: &[DVec3], b: &Blade, eps: f64) -> Option<Vec<Part>> {
     let mut near = vec![];
     b.bvh.touching((lo - pad).as_vec3(), (hi + pad).as_vec3(), &mut near);
     if near.is_empty() {
-        return None;
+        return Ok(None);
     }
     near.sort_unstable();
     let k = c.len();
@@ -189,11 +196,14 @@ fn slice(c: &[DVec3], b: &Blade, eps: f64) -> Option<Vec<Part>> {
             if l.len() >= 3 && r.len() >= 3 {
                 pieces[i - 1] = l;
                 pieces.push(r);
+                if pieces.len() > PIECES || spent.fetch_add(1, Relaxed) > PIECES_ALL {
+                    return Err(());
+                }
             }
         }
     }
     if segs.is_empty() {
-        return None;
+        return Ok(None);
     }
     // Every piece learns about the points its neighbours put on the common edge.
     for v in &mut pieces {
@@ -273,7 +283,7 @@ fn slice(c: &[DVec3], b: &Blade, eps: f64) -> Option<Vec<Part>> {
         };
         out.push(Part { faces: faces.iter().map(|f| f.iter().map(|i| pts[*i as usize]).collect()).collect(), mid, n: pn });
     }
-    Some(out)
+    Ok(Some(out))
 }
 
 fn side(p: DVec3, n: DVec3, b: &Blade, eps: f32) -> Side {
@@ -333,14 +343,15 @@ struct Role<'a> {
 }
 
 /// Cuts the listed polygons of `a` by `b` and adds what is kept to `out`.
-fn carve(out: &mut Out, a: &Mesh, list: &[u32], b: &Blade, eps: f32, role: &Role) -> Vec<(u32, Side)> {
+fn carve(out: &mut Out, a: &Mesh, list: &[u32], b: &Blade, eps: f32, role: &Role) -> Result<Vec<(u32, Side)>, String> {
     let sort = role.sort;
+    let spent = AtomicUsize::new(0);
     let work: Vec<(u32, Option<Vec<Part>>, Vec<Side>)> = list
         .par_iter()
         .filter(|p| a.polys[**p as usize].v.len() >= 3)
         .map(|p| {
             let c: Vec<DVec3> = a.polys[*p as usize].v.iter().map(|v| a.pos[*v as usize].as_dvec3()).collect();
-            let parts = slice(&c, b, eps as f64);
+            let parts = slice(&c, b, eps as f64, &spent)?;
             let at = |q: DVec3, n: DVec3| if sort { side(q, n, b, eps) } else { Side::Out };
             let s = match &parts {
                 Some(l) => l.iter().map(|q| at(q.mid, q.n)).collect(),
@@ -353,9 +364,10 @@ fn carve(out: &mut Out, a: &Mesh, list: &[u32], b: &Blade, eps: f32, role: &Role
                     vec![at(m, a.normal(*p as usize).as_dvec3())]
                 }
             };
-            (*p, parts, s)
+            Ok((*p, parts, s))
         })
-        .collect();
+        .collect::<Result<_, ()>>()
+        .map_err(|_| TOO_MANY.to_string())?;
     let mut made = vec![];
     for (p, parts, sides) in work {
         let src = &a.polys[p as usize];
@@ -388,7 +400,7 @@ fn carve(out: &mut Out, a: &Mesh, list: &[u32], b: &Blade, eps: f32, role: &Role
             }
         }
     }
-    made
+    Ok(made)
 }
 
 /// Closes hairline gaps: a point lying on somebody else's open edge becomes a corner of it.
@@ -480,8 +492,8 @@ pub fn boolean(a: &Mesh, b: &Mesh, op: usize) -> Result<Mesh, String> {
         (1, Side::In) => Some(true),
         _ => None,
     };
-    carve(&mut o, a, &all(a), &Blade::new(b), eps, &Role { sort: true, own: true, keep: &first });
-    carve(&mut o, b, &all(b), &Blade::new(a), eps, &Role { sort: true, own: false, keep: &second });
+    carve(&mut o, a, &all(a), &Blade::new(b), eps, &Role { sort: true, own: true, keep: &first })?;
+    carve(&mut o, b, &all(b), &Blade::new(a), eps, &Role { sort: true, own: false, keep: &second })?;
     if o.m.polys.is_empty() {
         return Err("Nothing would be left over".into());
     }
@@ -497,7 +509,7 @@ pub fn drill(a: &Mesh, list: &[u32], b: &Mesh, mode: usize, mat: u16) -> Result<
     let eps = size_eps(&[a, b]);
     let mut o = begin(a, eps, list);
     let keep = |s: Side| if matches!((mode, s), (0, Side::Out) | (1, Side::In)) { None } else { Some(false) };
-    let made = carve(&mut o, a, list, &Blade::new(b), eps, &Role { sort: true, own: true, keep: &keep });
+    let made = carve(&mut o, a, list, &Blade::new(b), eps, &Role { sort: true, own: true, keep: &keep })?;
     let inside: Vec<u32> = made.iter().filter(|p| p.1 != Side::Out).map(|p| p.0).collect();
     if mode == 3 {
         inside.iter().for_each(|p| o.m.polys[*p as usize].mat = mat);
@@ -509,12 +521,12 @@ pub fn drill(a: &Mesh, list: &[u32], b: &Mesh, mode: usize, mat: u16) -> Result<
 }
 
 /// Cuts along open sheets without removing anything.
-pub fn knife(a: &Mesh, list: &[u32], sheets: Vec<[Vec3; 3]>) -> Mesh {
+pub fn knife(a: &Mesh, list: &[u32], sheets: Vec<[Vec3; 3]>) -> Result<Mesh, String> {
     let eps = size_eps(&[a]);
     let mut o = begin(a, eps, list);
     let n = sheets.len();
     let blade = Blade::from(sheets, vec![0; n]);
-    let made = carve(&mut o, a, list, &blade, eps, &Role { sort: false, own: true, keep: &|_| Some(false) });
+    let made = carve(&mut o, a, list, &blade, eps, &Role { sort: false, own: true, keep: &|_| Some(false) })?;
     if !a.sel_p.is_empty() {
         o.m.sel_p = made.iter().map(|p| p.0).collect();
     }
@@ -533,7 +545,23 @@ pub fn knife(a: &Mesh, list: &[u32], sheets: Vec<[Vec3; 3]>) -> Mesh {
         }
     }
     o.m.sel_e = cut;
-    finish(o, a)
+    Ok(finish(o, a))
+}
+
+/// Leaves out points of a path that lie on the straight way between their neighbours, give or take `by`.
+pub fn lean(path: &[Vec3], by: f32) -> Vec<Vec3> {
+    let (mut out, mut at) = (vec![], 0);
+    while at + 1 < path.len() {
+        out.push(path[at]);
+        // As far ahead as the straight way stays close to everything skipped.
+        let fits = |to: usize| {
+            let (a, d) = (path[at], path[to] - path[at]);
+            path[at + 1..to].iter().all(|p| p.distance(a + d * ((*p - a).dot(d) / d.length_squared().max(1e-30)).clamp(0.0, 1.0)) <= by)
+        };
+        at = (at + 2..path.len()).take_while(|to| fits(*to)).last().unwrap_or(at + 1);
+    }
+    out.extend(path.last());
+    out
 }
 
 /// A curtain hanging along a path, as triangles.

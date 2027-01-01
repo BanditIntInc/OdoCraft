@@ -1,5 +1,5 @@
 //! The Properties panel: the settings of what is chosen, in groups that fold, with upright tabs at
-//! the right edge. Names, order and starting values were read off pictures of the original panel.
+//! the right edge.
 use crate::app::*;
 use crate::deck::{knob, knobs, spin_in};
 use crate::desk::{FAINT, font, glyph};
@@ -169,7 +169,7 @@ pub fn push(ui: &mut Ui, name: &str, can: bool) -> bool {
     let (r, _) = line(ui, "", 20.0, false);
     knobs(ui, r, &[knob(name, "").text(name).can(can)], false)[0].clicked() && can
 }
-/// Settings that are shown with the original's first values but do nothing yet: `name=value`, a `^` before
+/// Settings that are shown with their starting values but do nothing yet: `name=value`, a `^` before
 /// the name makes a list, `?` a tick, `*` a set tick, `-` a groove, `!` a button.
 pub fn dead(ui: &mut Ui, l: &[&str]) {
     for t in l {
@@ -268,6 +268,10 @@ impl App {
                 Some(What::Joint) => &["Joint", "Display", "Assembly"],
                 Some(What::Instance(_)) => &["Mesh Instance", "Display", "Assembly"],
                 Some(What::Replica(..)) => &["Replicator", "Display", "Assembly"],
+                Some(What::Grains(g)) if g.sort.emits() => &["Emitter", "Display", "Assembly"],
+                Some(What::Grains(g)) if g.sort.pushes() => &["Force", "Display", "Assembly"],
+                Some(What::Grains(g)) if g.sort.changes() => &["Modifier", "Display", "Assembly"],
+                Some(What::Grains(_)) => &["Particles", "Display", "Assembly"],
                 None => return vec![],
             },
             Focus::Layer => match self.picked.last().and_then(|i| self.scene.layer(*i)).map(|l| &l.kind) {
@@ -405,6 +409,7 @@ impl App {
                 }
             }
             w if w.starts_with("weight ") => self.paint.map = w[7..].to_string(),
+            w if w.starts_with("grain ") => _ = self.kit_do(w),
             w => {
                 if let Some(x) = crate::menu::by_name(w) {
                     self.press(x);
@@ -559,8 +564,8 @@ impl App {
                 if section(ui, "Vertex Maps") {
                     let uv = m.polys.iter().any(|p| !p.uv.is_empty());
                     dead(ui, &[if uv { "^UV=Texture" } else { "^UV=(none)" }, "^Morph=(none)", "!Add Morph Influence"]);
-                    let l: Vec<&str> = ["(none)"].into_iter().chain(m.maps.iter().map(|m| m.name.as_str())).collect();
-                    let mut k = m.maps.iter().position(|m| m.name == self.paint.map).map_or(0, |k| k + 1);
+                    let l: Vec<String> = ["(none)".to_string()].into_iter().chain(crate::wool::plain_maps(m)).collect();
+                    let mut k = l.iter().skip(1).position(|m| *m == self.paint.map).map_or(0, |k| k + 1);
                     if list_row(ui, "Weight", &mut k, &l) && k > 0 {
                         *later = Some(format!("weight {}", l[k]));
                     }
@@ -614,7 +619,19 @@ impl App {
                     }
                 }
             }
+            What::Grains(g) => {
+                any |= crate::sand::grain_form(ui, &self.scene, id, g);
+                if let Some(w) = crate::sand::more(ui, g.sort) {
+                    *later = Some(w.into());
+                }
+            }
             What::Group | What::Joint => {}
+        }
+        if let (What::Replica(..), Some(f)) = (&i.what, &mut i.feed) {
+            any |= crate::sand::feed_form(ui, &self.scene, f);
+            if push(ui, "Freeze", true) {
+                *later = Some("grain freeze".into());
+            }
         }
         any
     }

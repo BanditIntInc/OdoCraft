@@ -375,6 +375,7 @@ impl App {
     /// Things that go on by themselves: playing, and rendering frame after frame.
     pub fn tick(&mut self, dt: f32) {
         self.fuse_all();
+        self.scene.settle_dust();
         if self.playing {
             let t = self.scene.time;
             let (a, b) = t.view();
@@ -1002,7 +1003,11 @@ impl App {
                         _ => 0..9,
                     };
                     i.key(t, r, e);
-                    let more = matches!(i.what, What::Light(_) | What::Camera(_));
+                    let more = match &i.what {
+                        What::Light(_) | What::Camera(_) => true,
+                        What::Grains(g) => g.p.has("rate"),
+                        _ => false,
+                    };
                     if w == 0 && more {
                         i.key(t, 10..11, e);
                     }

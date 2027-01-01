@@ -6,7 +6,7 @@ use crate::scene::*;
 use crate::shade::{self, By, ENV, Kind, Pat, Pattern, RENDER};
 use crate::{io, lxo, prims};
 use glam::{Vec2, Vec3};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn folder(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("odocraft-{name}-{}", std::process::id()));
@@ -303,11 +303,11 @@ fn lxo_is_well_formed() {
     let t = String::from_utf8_lossy(&b).to_lowercase();
     assert!(t.contains("odocraft") && !t.contains(concat!("foun", "dry")) && !t.contains(concat!("luxo", "logy")));
 }
-/// Files of the original go out and come back with the same content.
+/// Sample scenes of other programs go out and come back with the same content.
 #[test]
 fn lxo_samples_survive_saving() {
-    let root = Path::new(r"C:\Program Files\Modo17.0v6\modo\extra\Scripts\FusionKit\samples");
-    for f in std::fs::read_dir(root).into_iter().flatten().flatten().map(|f| f.path()) {
+    // Only those in folders called "samples"; the others may hold things that are not written yet.
+    for f in crate::tests::samples(&["lxo"]).into_iter().filter(|f| f.parent().is_some_and(|d| d.ends_with("samples"))) {
         let b = std::fs::read(&f).unwrap();
         assert!(io::own_scene(&b).is_none());
         let (s, _) = io::read_lxo(&b, None).unwrap();
@@ -326,6 +326,42 @@ fn same_places(a: &Scene, b: &Scene) {
         close(x.rot, y.rot, "turn");
         close(x.scl, y.scl, "size");
     }
+}
+/// A number that is not finite is refused when saving, and never comes in from a text file.
+#[test]
+fn non_finite_numbers_stay_out_of_files() {
+    let d = folder("nonfinite");
+    let p = d.join("Kept.ocraft");
+    let mut s = full();
+    io::save_scene(&p, &s).unwrap();
+    let id = s.items[0].id;
+    let mut m = (**s.get(id).unwrap().mesh().unwrap()).clone();
+    m.pos[0].x = f32::INFINITY;
+    s.set_mesh(id, m);
+    assert!(io::save_scene(&p, &s).is_err());
+    assert!(lxo::bytes(&s, None).is_err());
+    // The file from before is still there and opens.
+    assert!(io::open(&p).is_ok());
+    // An OBJ file with a number too large for the format, and a material with a colour that is not a number.
+    let (t, note) = io::read_obj("v 1e39 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\n", "Tri", None).unwrap();
+    assert!(!note.is_empty());
+    assert!(t.items.iter().filter_map(|i| i.mesh()).all(|m| m.pos.iter().all(|v| v.is_finite())));
+    assert!(io::save_scene(&d.join("Tri.ocraft"), &t).is_ok());
+    std::fs::write(d.join("Paint.mtl"), "newmtl Red\nKd nan 0.5 0.5\n").unwrap();
+    let (t, note) = io::read_obj("mtllib Paint.mtl\nusemtl Red\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "Tri", Some(&d)).unwrap();
+    assert!(!note.is_empty());
+    assert!(t.materials.iter().all(|m| m.diff_col.iter().all(|c| c.is_finite())));
+    // The same in an LXO file: the first number of the points is changed into not-a-number.
+    let l = d.join("Plain.lxo");
+    io::save(&l, &full()).unwrap();
+    let mut b = std::fs::read(&l).unwrap();
+    let at = b.windows(4).position(|w| w == b"PNTS").unwrap() + 8;
+    b[at..at + 4].copy_from_slice(&f32::NAN.to_be_bytes());
+    std::fs::write(&l, &b).unwrap();
+    let (t, note) = io::open(&l).unwrap();
+    assert!(note.contains("not finite"), "{note}");
+    assert!(t.items.iter().filter_map(|i| i.mesh()).all(|m| m.pos.iter().all(|v| v.is_finite())));
+    std::fs::remove_dir_all(d).unwrap();
 }
 /// Saving over a file of another program leaves that file beside the new one.
 #[test]
