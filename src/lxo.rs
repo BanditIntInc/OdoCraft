@@ -717,6 +717,7 @@ pub fn bytes(s: &Scene, folder: Option<&Path>) -> Result<Vec<u8>, String> {
     });
     o.raw(&meshes.0).raw(&items.0);
     let all = serde_json::to_vec(s).map_err(|e| e.to_string())?;
+    crate::io::readable::<Scene>(&all)?;
     let m = mark(&o.0[12..]);
     o.chunk(OWN, |o| _ = o.u32(1).u32(m).raw(&all));
     let n = u32::try_from(o.0.len() - 8).map_err(|_| "The scene is too large for this kind of file")?;

@@ -410,6 +410,26 @@ fn links_between_items() {
     }
 }
 
+/// A parent scaled to zero has no inverse, so a item linked to it must not get broken numbers.
+#[test]
+fn a_flat_parent_does_not_break_links() {
+    let mut s = Scene::start();
+    let g = s.add("Squashed", What::Group);
+    let c = s.add("Follower", What::Group);
+    let t = s.add("Leader", What::Group);
+    s.get_mut(c).unwrap().parent = Some(g);
+    s.get_mut(g).unwrap().scl = Vec3::new(0.0, 1.0, 1.0);
+    s.get_mut(t).unwrap().pos = Vec3::new(3.0, 0.0, 0.0);
+    s.link(c, t, crate::anim::LinkKind::Position);
+    s.go_to(0.0);
+    assert!(s.items.iter().all(|i| i.pos.is_finite() && i.rot.is_finite() && i.scl.is_finite()));
+    let f = std::env::temp_dir().join(format!("odocraft_flat_{}.{}", std::process::id(), crate::io::EXT));
+    crate::io::save_scene(&f, &s).unwrap();
+    let (b, _) = crate::io::open(&f).unwrap();
+    std::fs::remove_file(&f).unwrap();
+    assert_eq!(b.items.len(), s.items.len());
+}
+
 #[test]
 fn instances_follow() {
     let mut a = fresh("unit=cube,drop,mode=i,one=0,run=Instance");
@@ -443,6 +463,21 @@ fn scripts() {
         assert!(a.script.out.iter().any(|o| o.1), "{bad} should be refused");
         assert_eq!(a.scene.mesh().unwrap().polys.len(), 6, "{bad} leaves the scene alone");
     }
+}
+
+/// A colour that a script computes as not-a-number is not put into the material.
+#[test]
+fn a_script_cannot_put_a_broken_colour_in_the_scene() {
+    let mut a = fresh("unit=cube,drop");
+    a.script.text = "material(\"Base Material\", 0.0/0.0, 0, 0);".into();
+    a.run_script();
+    assert!(a.script.out.iter().all(|o| !o.1), "{:?}", a.script.out);
+    assert!(a.scene.materials.iter().all(|m| m.diff_col.iter().all(|c| c.is_finite())));
+    let f = std::env::temp_dir().join(format!("odocraft_colour_{}.{}", std::process::id(), crate::io::EXT));
+    crate::io::save_scene(&f, &a.scene).unwrap();
+    let back = crate::io::open(&f);
+    std::fs::remove_file(&f).unwrap();
+    assert!(back.is_ok());
 }
 
 #[test]
