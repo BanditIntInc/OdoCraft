@@ -78,6 +78,19 @@ fn rows_like_the_picture() {
     }
 }
 
+/// A greyed menu entry runs its command when clicked, as a shelf button does, so the command says what is missing.
+#[test]
+fn greyed_entry_says_why() {
+    let mut p = Play::cube();
+    p.app.run(Cmd::SelNone);
+    for k in [Kind::RadialAlign, Kind::LinearAlign] {
+        let c = Cmd::Tool(k);
+        assert!(!p.app.usable(c), "{} should be grey", c.label());
+        p.app.act(c);
+        assert!(p.app.sess.is_none() && p.app.note.1, "{}: {}", c.label(), p.app.note.0);
+    }
+}
+
 #[test]
 fn corners_hold_more() {
     let mut p = Play::cube();

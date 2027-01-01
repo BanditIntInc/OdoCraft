@@ -76,7 +76,7 @@ print(`${count_polygons()} polygons`);
 ```
 
 ## What does not work yet
-Entries shown in grey are not built yet, among them hair, dynamics, particles and several palettes.
+Entries shown in grey are either not built yet, among them hair, dynamics, particles and several palettes, or cannot be used with the current selection or scene.
 
 ## Tests
 ```

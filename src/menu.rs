@@ -170,7 +170,8 @@ impl App {
                         egui::containers::menu::SubMenu::default().show(ui, &resp, |ui| self.menu(ui, l));
                     }
                     To::Cmd(c) => {
-                        if can && resp.clicked() {
+                        // A greyed entry runs too, as its shelf button and key do, and that says what is missing.
+                        if resp.clicked() {
                             self.act(*c);
                             ui.close();
                         }
