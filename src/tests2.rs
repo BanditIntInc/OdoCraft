@@ -166,6 +166,21 @@ fn growing_along_curves() {
 }
 
 #[test]
+fn offset_keeps_the_handles() {
+    let mut m = Mesh::default();
+    curve::add(&mut m, &[Vec3::ZERO, Vec3::X * 2.0, Vec3::new(2.0, 0.0, 2.0), Vec3::new(0.0, 0.0, 2.0)], Line::Bezier, false);
+    // A handle set by hand, away from where the automatic one would sit.
+    let h = m.curves[0].v[1] as usize;
+    m.pos[h] += Vec3::Y * 0.5;
+    curve::offset(&mut m, &[0], 0.0);
+    let (a, b) = (m.curves[0].v.clone(), m.curves[1].v.clone());
+    assert_eq!(a.len(), b.len());
+    for (x, y) in a.iter().zip(&b) {
+        assert!(m.pos[*x as usize].distance(m.pos[*y as usize]) < 1e-5, "control point {x} moved");
+    }
+}
+
+#[test]
 fn letters() {
     for f in 0..curve::FONTS.len() {
         let m = curve::text("OdoCraft 8%&@", f, 1.0, 0.2, 4, Vec3::ZERO);
@@ -377,7 +392,7 @@ fn maps_survive_edits() {
         }),
         ("bevel", &|m| {
             let e = m.topo().edges[7];
-            ops::bevel_edges(m, &[e], 0.05, 2, 1.0)
+            ops::bevel_edges(m, &[e], 0.05, 2, 1.0);
         }),
         ("flip", &|m| {
             let l = m.work_polys();

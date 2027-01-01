@@ -60,7 +60,7 @@ impl Track {
     }
     pub fn put(&mut self, t: f32, v: f32, ease: u8) {
         match self.keys.iter_mut().find(|k| (k.t - t).abs() < 1e-3) {
-            Some(k) => k.v = v,
+            Some(k) => (k.v, k.ease) = (v, ease),
             None => {
                 let i = self.keys.partition_point(|k| k.t < t);
                 self.keys.insert(i, Key { t, v, ease });

@@ -230,6 +230,37 @@ fn parts_move_to_their_places() {
 }
 
 #[test]
+fn copies_over_the_limit_say_so() {
+    let mut a = cube();
+    with(&mut a, Cmd::preset("Instance Scatter"), &[("count", 6000.0)]);
+    assert!(a.note.1, "{}", a.note.0);
+    assert_eq!(count(&a, |w| matches!(w, What::Instance(_))), 0);
+}
+
+#[test]
+fn transform_array_moves_every_part_or_says_why() {
+    // Six cubes in a row, a metre apart.
+    let row = || {
+        let mut a = cube();
+        with(&mut a, Cmd::Tool(Kind::Array), &[("nx", 6.0), ("nz", 1.0), ("ox", 5.0)]);
+        a.run(Cmd::Drop);
+        a
+    };
+    // Two by one by two makes four places, which cannot take six parts: the tool says so and leaves them be.
+    let mut a = row();
+    with(&mut a, Cmd::preset("Transform Array"), &[("nx", 2.0), ("ny", 1.0), ("nz", 2.0), ("ox", 1.0), ("oy", 1.0), ("oz", 1.0)]);
+    assert!(a.note.1, "{}", a.note.0);
+    let (lo, hi) = a.scene.mesh().unwrap().bounds_all().unwrap();
+    assert!(near(hi - lo, [26.0, 1.0, 1.0]), "{}", hi - lo);
+    // Three by two by one makes six places: every part moves and the row closes up into a grid.
+    let mut a = row();
+    with(&mut a, Cmd::preset("Transform Array"), &[("nx", 3.0), ("ny", 2.0), ("nz", 1.0), ("ox", 1.0), ("oy", 1.0), ("oz", 1.0)]);
+    assert!(!a.note.1, "{}", a.note.0);
+    let (lo, hi) = a.scene.mesh().unwrap().bounds_all().unwrap();
+    assert!(near(hi - lo, [3.0, 2.0, 1.0]), "{}", hi - lo);
+}
+
+#[test]
 fn along_a_clicked_path() {
     let click = |a: &mut App, l: &[[f32; 3]]| {
         a.begin();

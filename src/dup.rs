@@ -20,6 +20,8 @@ pub const MAKE: &[&str] = &["Geometry", "Instances", "Replicator", "Move Existin
 pub type Place = (Mat3, Vec3);
 
 const LIMIT: usize = 4_000_000;
+/// Most copies that one item makes as items of their own.
+const MAX_COPIES: usize = 5_000;
 
 // ---------------------------------------------------------------- the tab
 
@@ -217,6 +219,10 @@ fn moves(k: Kind, m: &Mesh, p: &Params, cx: &Cx, c: &[Vec3], low: &[Vec3]) -> Re
         m
     };
     let l = places(k, m, &p, cx)?;
+    // Counted by Nx, Ny and Nz, the copies can miss some parts, and those would stay put without a word.
+    if k == Kind::Array && l.len() + 1 != n {
+        return Err(format!("Set Count X, Y and Z to multiply to {n}, so that all {n} move"));
+    }
     let to = |t: &Place, q: Vec3| t.0 * q + t.1;
     let verts: Vec<u32> = m.work_polys().iter().flat_map(|q| m.polys[*q as usize].v.clone()).collect();
     let mid = m.bounds(&verts).map(|(a, b)| (a + b) * 0.5).unwrap_or_default();
@@ -405,6 +411,9 @@ impl App {
         if l.is_empty() {
             return;
         }
+        if kind != 2 && l.len() > MAX_COPIES {
+            return self.warn("That would make too many copies");
+        }
         let home = self.scene.world(s.item);
         let l: Vec<Mat4> = l.iter().map(|(r, d)| home * Mat4::from_translation(*d) * Mat4::from_mat3(*r) * home.inverse()).collect();
         let mut made = vec![];
@@ -429,7 +438,7 @@ impl App {
                 made.push(id);
                 continue;
             }
-            for t in l.iter().take(5000) {
+            for t in l.iter() {
                 let (name, what) = if kind == 1 { (format!("{} Instance", i.name), What::Instance(root)) } else { (i.name.clone(), i.what.clone()) };
                 let id = self.scene.add(&name, what);
                 self.scene.put(id, *t * world);
