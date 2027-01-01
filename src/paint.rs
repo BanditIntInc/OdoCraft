@@ -227,12 +227,13 @@ impl App {
             }
             if self.scene.tex_of(k).is_none() || !m.polys.iter().any(|p| p.uvs().is_some()) {
                 // The first stroke brings its own picture and texture map along.
-                let steps = self.hist.undo.len();
+                // Set aside, so these steps never push the user's own steps out of a full history.
+                let undo = std::mem::take(&mut self.hist.undo);
                 if self.scene.tex_of(k).is_none() {
                     self.new_texture(self.paint.tex_size);
                 }
                 self.need_uv();
-                self.hist.undo.truncate(steps);
+                self.hist.undo = undo;
             }
             let Some(i) = self.scene.tex_of(k) else { return false };
             image = i;

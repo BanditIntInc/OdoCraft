@@ -446,6 +446,64 @@ fn scripts() {
 }
 
 #[test]
+fn script_sizes_are_limited() {
+    // A string that doubles until it is too big is stopped with an error; the program goes on.
+    let mut a = fresh("unit=cube,drop");
+    a.script.text = "let s = \"ab\"; for i in 0..40 { s += s; }".into();
+    a.run_script();
+    assert!(a.script.out.iter().any(|o| o.1), "a string that grows without end is stopped");
+    // Printing a hundred thousand lines keeps at most the cap, plus the note and "Finished".
+    a.script.text = "for i in 0..100000 { print(\"line\"); }".into();
+    a.run_script();
+    assert!(a.script.out.len() <= 1002, "{} lines kept", a.script.out.len());
+}
+
+#[test]
+fn a_script_is_one_step_even_when_history_is_full() {
+    let mut a = fresh("unit=cube,drop");
+    for _ in 0..400 {
+        a.remember("Step");
+    }
+    a.script.text = "clear();\nfor i in 0..3 {\n  tool(\"Cube\", #{ \"Position Y\": i * 1.0 });\n}\n".into();
+    a.run_script();
+    let n = a.hist.undo.len();
+    assert_eq!(n, 400, "the history stays at its cap");
+    assert_eq!(a.hist.undo[n - 1].0, "Script");
+    assert!(a.hist.undo[..n - 1].iter().all(|(s, _)| s.as_str() == "Step"), "none of the script's own steps is kept");
+}
+
+#[test]
+fn a_script_that_changes_nothing_adds_no_step() {
+    let mut a = fresh("unit=cube,drop");
+    let steps = a.hist.undo.len();
+    let dirty = a.dirty;
+    a.script.text = "cube(".into();
+    a.run_script();
+    assert_eq!(a.hist.undo.len(), steps, "a script with a syntax error adds no undo step");
+    assert_eq!(a.dirty, dirty, "and does not mark the document as changed");
+}
+
+#[test]
+fn script_settings_that_cannot_apply_are_errors() {
+    let mut a = fresh("unit=cube,drop");
+    a.script.text = "cube(1 / 0.0, 0, 0, 1);".into();
+    a.run_script();
+    assert!(a.script.out.iter().any(|o| o.1), "an infinite position is refused");
+    a.script.text = "tool(\"Tube\", #{ points: 5 });".into();
+    a.run_script();
+    assert!(a.script.out.iter().any(|o| o.1), "points that are not a list are refused");
+}
+
+#[test]
+fn a_tool_takes_a_limited_number_of_points() {
+    let mut a = fresh("unit=cube,drop");
+    a.script.text = "let p = [];\nfor i in 0..10001 { p.push([0.0, i * 0.001, 0.0]); }\ntool(\"Tube\", #{ points: p });\n".into();
+    a.run_script();
+    assert!(a.script.out.iter().any(|o| o.1), "10,001 points are refused");
+    assert_eq!(a.scene.mesh().unwrap().polys.len(), 6, "and the scene is left alone");
+}
+
+#[test]
 fn scenes_survive_a_file() {
     let mut a = fresh("unit=cube,drop,run=Atlas Map,run=New Texture,tool=skeleton,pt=0:-0.5:0,pt=0:0.5:0,drop,run=Bind Mesh,mode=i,one=0,run=Key All,time=20,run=Key All,run=Instance,run=Store Pose");
     a.scene.go_to(0.0);
