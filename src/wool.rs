@@ -116,7 +116,7 @@ pub fn fur_form(ui: &mut Ui, f: &mut Box<Fur>, was: &Scene) -> bool {
     any
 }
 
-// ---------------------------------------------------------------- files of the original
+// ---------------------------------------------------------------- LXO files
 
 /// The word a file has for one of the choices of a setting.
 fn code(key: &str, i: usize, label: &str) -> String {
@@ -176,7 +176,7 @@ pub fn take(p: &mut Params, num: &HashMap<String, f32>, vec: &HashMap<String, Ve
                 }
             }
             x => {
-                // The original marks a setting that was never touched with this number.
+                // LXO files mark a setting that was never touched with this number.
                 let Some(v) = v.filter(|v| v.is_finite() && *v != -666.0) else { continue };
                 match x {
                     Val::F(x) => *x = back(v).clamp(a.min, a.max),

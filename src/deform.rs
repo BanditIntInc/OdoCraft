@@ -24,7 +24,7 @@ pub fn shared() -> Vec<Vec<Cmd>> {
 pub enum Row {
     One(Cmd),
     Some(usize),
-    /// Something the original has here and this program does not: its name and a picture.
+    /// Something that is not built yet: its name and a picture.
     No(&'static str, &'static str),
 }
 /// The groups of the tab from top to bottom.
@@ -162,7 +162,7 @@ impl App {
         }
         let x = r.left() + if !low { 36.0 } else { 23.0 };
         p.text(Pos2::new(x, r.center().y), Align2::LEFT_CENTER, name, FontId::proportional(11.5), ink);
-        // The rows of the original name no key for Soft Drag, though Ctrl+T starts it.
+        // The row names no key for Soft Drag, though Ctrl+T starts it.
         let key = if c == Cmd::Tool(K::SoftDrag) { String::new() } else { c.key().replace('+', "-") };
         p.text(Pos2::new(r.right() - 5.0, r.center().y), Align2::RIGHT_CENTER, key, FontId::proportional(11.5), if lit { Color32::BLACK } else { hex(0x8a8a8a) });
         if !more.is_empty() {

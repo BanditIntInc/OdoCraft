@@ -16,7 +16,7 @@ const FIRST: u32 = 10;
 pub const BLENDS: [&str; 15] = [
     "Normal", "Add", "Subtract", "Difference", "Normal Multiply", "Divide", "Multiply", "Screen", "Overlay", "Soft Light", "Hard Light", "Darken", "Lighten", "Color Dodge", "Color Burn",
 ];
-/// The words the original's files use for the same list.
+/// The words LXO files use for the same list.
 pub const BLEND_WORDS: [&str; 15] = [
     "normal", "add", "subtract", "difference", "normalmult", "divide", "multiply", "screen", "overlay", "softlight", "hardlight", "darken", "lighten", "colordodge", "colorburn",
 ];

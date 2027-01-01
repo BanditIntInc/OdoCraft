@@ -1,8 +1,5 @@
 //! Particles: emitters, forces, colliders and the simulation that moves them, the modifiers that
 //! rearrange them, and replicators that show a mesh at every one.
-//!
-//! Names, starting values and the rules for emitting, forces and flocking were read out of the
-//! original. The order of a step, bouncing and the terminator are estimates.
 use crate::bvh::Bvh;
 use crate::disp::Disp;
 use crate::hair::{Saved, chance, color, load, part, saved};
@@ -25,7 +22,7 @@ macro_rules! sorts {
         impl Sort {
             pub const ALL: &'static [Sort] = &[$(Sort::$id,)*];
             pub fn label(self) -> &'static str { match self { $(Sort::$id => $label,)* } }
-            /// What files of the original call it.
+            /// What LXO files call it.
             pub fn word(self) -> &'static str { match self { $(Sort::$id => $word,)* } }
         }
     };
@@ -300,7 +297,7 @@ pub const MOST: usize = 100_000;
 
 // ---------------------------------------------------------------- emitting
 
-/// The random numbers of the original: every one follows from the one before.
+/// Random numbers that can be repeated: every one follows from the one before.
 #[derive(Clone)]
 struct Lot(u64);
 impl Lot {

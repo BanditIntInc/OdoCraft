@@ -900,7 +900,7 @@ pub fn groove(ui: &mut Ui) {
     ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, hex(0x303030)));
     ui.painter().hline(r.x_range(), r.center().y + 1.0, Stroke::new(1.0, hex(0x6a6a6a)));
 }
-/// A setting that cannot be changed yet, with the value the original starts with.
+/// A setting that cannot be changed yet, with its starting value.
 pub fn dead_field(ui: &mut Ui, label: &str, value: &str, list: bool) {
     let (r, resp) = if label.is_empty() { ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover()) } else { crate::props::line(ui, label, 18.0, true) };
     let r = crate::props::after_ring(ui, r);

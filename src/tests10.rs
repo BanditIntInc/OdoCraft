@@ -6,7 +6,7 @@ use crate::scene::*;
 use crate::shade::{self, By, ENV, Kind, Pat, Pattern, RENDER};
 use crate::{io, lxo, prims};
 use glam::{Vec2, Vec3};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn folder(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("odocraft-{name}-{}", std::process::id()));
@@ -303,11 +303,11 @@ fn lxo_is_well_formed() {
     let t = String::from_utf8_lossy(&b).to_lowercase();
     assert!(t.contains("odocraft") && !t.contains(concat!("foun", "dry")) && !t.contains(concat!("luxo", "logy")));
 }
-/// Files of the original go out and come back with the same content.
+/// Sample scenes of other programs go out and come back with the same content.
 #[test]
 fn lxo_samples_survive_saving() {
-    let root = Path::new(r"C:\Program Files\Modo17.0v6\modo\extra\Scripts\FusionKit\samples");
-    for f in std::fs::read_dir(root).into_iter().flatten().flatten().map(|f| f.path()) {
+    // Only those in folders called "samples"; the others may hold things that are not written yet.
+    for f in crate::tests::samples(&["lxo"]).into_iter().filter(|f| f.parent().is_some_and(|d| d.ends_with("samples"))) {
         let b = std::fs::read(&f).unwrap();
         assert!(io::own_scene(&b).is_none());
         let (s, _) = io::read_lxo(&b, None).unwrap();

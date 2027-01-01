@@ -1,8 +1,5 @@
 //! Hair and fur: the settings of a fur layer, how hairs grow from a surface, how they follow the
 //! curves that guide them, and the tools that make and change such guides.
-//!
-//! Names and starting values come from the original. How exactly a hair
-//! bends, kinks and curls is worked out here; those formulas are estimates.
 use crate::curve;
 use crate::disp::Disp;
 use crate::mesh::*;
@@ -17,7 +14,7 @@ use std::f32::consts::{PI, TAU};
 
 // ---------------------------------------------------------------- settings by name
 
-/// Settings as they are saved: a number for every name. Names follow the file format of the original.
+/// Settings as they are saved: a number for every name. Names follow the LXO file format.
 pub type Saved = BTreeMap<String, f32>;
 pub fn saved(p: &Params) -> Saved {
     p.0.iter().map(|a| (a.key.to_string(), p.f(a.key) + if let Val::B(true) = a.val { 1.0 } else { 0.0 } + if let Val::C(c) = a.val { c as f32 } else { 0.0 })).collect()
@@ -131,7 +128,7 @@ pub const SHEET: [(&str, &[&str]); 5] = [
 ];
 pub const PRESETS: [&str; 4] = ["Grass", "Short Fur", "Long Hairs", "Feathers"];
 impl Fur {
-    /// Ready-made settings. The names are those of the original, the numbers are our own.
+    /// Ready-made settings, in the order of `PRESETS`.
     pub fn preset(k: usize) -> Fur {
         let mut f = Fur::default();
         let l: &[(&str, f32)] = match k {

@@ -678,7 +678,7 @@ impl Default for Cx {
 
 pub fn euler(r: Vec3) -> Quat {
     let r = r * (std::f32::consts::PI / 180.0);
-    // Turns about Z first, then X, then Y, which is the order the original stores ("zxy").
+    // Turns about Z first, then X, then Y, which is the order LXO files store ("zxy").
     Quat::from_rotation_y(r.y) * Quat::from_rotation_x(r.x) * Quat::from_rotation_z(r.z)
 }
 pub fn to_euler(q: Quat) -> Vec3 {

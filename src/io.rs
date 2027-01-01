@@ -919,7 +919,7 @@ fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_t
         let a = s.add_layer(Kind::Output(shade::Output { gamma: 1.0, ..Default::default() }), RENDER, None);
         s.layer_mut(a).unwrap().effect = "shade.alpha".into();
     }
-    // Polygons whose material has no group show the base material, as in the original.
+    // Polygons whose material has no group show the base material.
     s.layered = s.materials.len();
     (lost, pale)
 }

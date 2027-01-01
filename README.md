@@ -85,7 +85,8 @@ Particles show up in finished pictures only through a replicator.
 ```
 cargo test
 ```
-Tests that need sample scenes from another program are skipped when those are not installed.
+Tests that need sample scenes look for LXO files in the folder named by the environment variable `ODOCRAFT_SAMPLES`;
+without it they have nothing to check.
 A test run may use at most 4 GB of memory; beyond that it ends with an error instead of slowing down the computer.
 
 ## Contributing

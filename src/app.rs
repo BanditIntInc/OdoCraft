@@ -1188,7 +1188,7 @@ impl App {
         self.scene.join_layers(&o, bm as usize, bi, &to);
     }
     fn save_to(&mut self, p: PathBuf) -> bool {
-        // A file of the original may hold things this program does not know, so it stays as it was beside the new one.
+        // A file of another program may hold things this program does not know, so it stays as it was beside the new one.
         let mut kept = String::new();
         if io::foreign(&p) {
             let stem = p.file_stem().unwrap_or_default().to_string_lossy().to_string();

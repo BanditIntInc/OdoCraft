@@ -1,5 +1,5 @@
 //! The Properties panel: the settings of what is chosen, in groups that fold, with upright tabs at
-//! the right edge. Names, order and starting values were read off pictures of the original panel.
+//! the right edge.
 use crate::app::*;
 use crate::deck::{knob, knobs, spin_in};
 use crate::desk::{FAINT, font, glyph};
@@ -169,7 +169,7 @@ pub fn push(ui: &mut Ui, name: &str, can: bool) -> bool {
     let (r, _) = line(ui, "", 20.0, false);
     knobs(ui, r, &[knob(name, "").text(name).can(can)], false)[0].clicked() && can
 }
-/// Settings that are shown with the original's first values but do nothing yet: `name=value`, a `^` before
+/// Settings that are shown with their starting values but do nothing yet: `name=value`, a `^` before
 /// the name makes a list, `?` a tick, `*` a set tick, `-` a groove, `!` a button.
 pub fn dead(ui: &mut Ui, l: &[&str]) {
     for t in l {

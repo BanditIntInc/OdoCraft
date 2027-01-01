@@ -668,7 +668,7 @@ pub fn run(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
     Ok(())
 }
 
-/// Ready-made settings of other tools, as the original offers them under their own names.
+/// Ready-made settings of other tools, offered under names of their own.
 pub struct Preset {
     pub name: &'static str,
     pub kind: Kind,

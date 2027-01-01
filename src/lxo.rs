@@ -1,4 +1,4 @@
-//! Writes LXO scenes: big-endian chunks as the original program reads them, and at the end
+//! Writes LXO scenes: big-endian chunks as the file format asks for, and at the end
 //! one chunk of our own with the whole scene, which other programs step over.
 use crate::anim::Track;
 use crate::mesh::*;
@@ -664,7 +664,7 @@ pub fn bytes(s: &Scene, folder: Option<&Path>) -> Result<Vec<u8>, String> {
                 if !g.text.is_empty() {
                     r.text("expression", &g.text);
                 }
-                // The names of these two links are our own; the original ties its items together in another way.
+                // The names of these two links are our own; other programs do not know them.
                 for (n, o) in [("particleSource", g.of), ("particleSim", g.sim)] {
                     if let Some(o) = o.and_then(|o| ids.get(&o)) {
                         r.link(n, *o, 0);

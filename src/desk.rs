@@ -1,6 +1,5 @@
-//! The frame of the window, laid out like the original's: shelf tabs, tool bar, the buttons above
-//! each view, the item tree, channels, groups, images and the command line. Sizes and colours were
-//! measured in a picture of the original window.
+//! The frame of the window: shelf tabs, tool bar, the buttons above each view, the item tree,
+//! channels, groups, images and the command line.
 use crate::anim::CHANS;
 use crate::app::*;
 use crate::cmds::Ext;
@@ -1789,7 +1788,7 @@ impl App {
         self.desk.said.push(t.into());
         self.desk.back = 0;
     }
-    /// Runs one typed line: a command by its name, a few of the original's own words, or a script.
+    /// Runs one typed line: a command by its name, one of a few other words for a tool, or a script.
     pub fn run_line(&mut self, t: &str) {
         let t = t.trim();
         if t.is_empty() {
@@ -1804,7 +1803,7 @@ impl App {
             l.iter().copied().find(|c| c.label().ends_with("...") == s.trim().ends_with("...")).or(l.first().copied())
         };
         let words: Vec<&str> = t.split_whitespace().map(|w| w.trim_matches('"')).collect();
-        // Words the original's key maps and tool lists use.
+        // Other words for the same tools.
         let tool = |n: &str| {
             named(match n {
                 "TransformMove" | "xfrm.move" => "Move",
