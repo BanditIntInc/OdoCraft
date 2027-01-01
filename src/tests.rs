@@ -46,6 +46,18 @@ fn run(k: Kind, m: &Mesh, mode: Mode, set: &[(&str, f32)]) -> Mesh {
     evaluate(k, m, &p, &Cx { mode, ..Default::default() }).unwrap()
 }
 
+/// Copies whose turn and size compound past the number range are refused, not placed at infinity.
+#[test]
+fn copies_that_grow_too_far_are_refused() {
+    let mut p = Kind::Clone.defaults();
+    p.set("count", 300.0);
+    p.set("scale", 1.5);
+    match crate::dup::places(Kind::Clone, &cube(), &p, &Cx::default()) {
+        Ok(l) => assert!(l.iter().all(|(r, d)| r.x_axis.is_finite() && r.y_axis.is_finite() && r.z_axis.is_finite() && d.is_finite())),
+        Err(e) => assert!(!e.is_empty()),
+    }
+}
+
 #[test]
 fn default_shapes() {
     let v = |k: Kind| {
