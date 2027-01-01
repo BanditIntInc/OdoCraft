@@ -220,6 +220,23 @@ fn cut_and_paste() {
     assert_eq!(a.scene.mesh().unwrap().polys.len(), 6);
 }
 
+/// Polygons copied from a scene with more materials must not name one that this scene lacks.
+#[test]
+fn paste_keeps_to_the_materials_of_the_scene() {
+    let mut a = fresh("unit=cube,drop");
+    a.scene.materials.push(Material::default());
+    a.edit("Set Material", |m, _| {
+        m.polys.iter_mut().for_each(|p| p.mat = 1);
+        Ok(())
+    });
+    a.run(Cmd::Copy);
+    assert!(a.clip.is_some());
+    a.run(Cmd::New);
+    a.run(Cmd::Paste);
+    a.new_texture(8);
+    assert!(a.scene.mesh().unwrap().polys.iter().all(|p| (p.mat as usize) < a.scene.materials.len()));
+}
+
 #[test]
 fn every_button_has_a_picture() {
     let mut none = vec![];

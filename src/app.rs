@@ -1393,7 +1393,10 @@ impl App {
                 }
             }
             Cmd::Paste => {
-                let Some(clip) = self.clip.clone() else { return self.say("There is nothing to paste") };
+                let Some(mut clip) = self.clip.clone() else { return self.say("There is nothing to paste") };
+                // A clipboard from another scene may name materials this one does not have.
+                let mats = self.scene.materials.len();
+                clip.polys.iter_mut().filter(|p| p.mat as usize >= mats).for_each(|p| p.mat = 0);
                 if items {
                     self.remember(&name);
                     let id = self.scene.add("Mesh", What::Mesh(clip.into()));

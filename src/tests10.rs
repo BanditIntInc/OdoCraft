@@ -352,3 +352,31 @@ fn saving_over_a_foreign_file_keeps_it() {
     assert_eq!(a.scene.items[0].pos.x, 5.0);
     std::fs::remove_dir_all(d).unwrap();
 }
+/// A dropped file joins unsaved work rather than replacing it, even when the scene has no geometry.
+#[test]
+fn a_drop_never_replaces_unsaved_work() {
+    // The default drop action replaces only a clean scene, or an empty one that is not dirty.
+    assert!(!crate::ui::drop_adds(0, false, true, false));
+    assert!(!crate::ui::drop_adds(0, false, false, true));
+    assert!(crate::ui::drop_adds(0, false, false, false));
+    assert!(crate::ui::drop_adds(0, true, true, false));
+    assert!(crate::ui::drop_adds(0, true, true, true));
+    assert!(crate::ui::drop_adds(0, true, false, true));
+    // The choice made in the menu still decides.
+    assert!(!crate::ui::drop_adds(1, true, true, false));
+    assert!(crate::ui::drop_adds(2, false, true, true));
+}
+/// A failed open leaves the unsaved flag set; a successful open clears it.
+#[test]
+fn a_failed_open_keeps_unsaved_changes() {
+    let d = folder("dirtyopen");
+    let mut a = App::new(Default::default(), None);
+    a.dirty = true;
+    a.open_path(d.join("Missing.ocraft"), false);
+    assert!(a.dirty);
+    let p = d.join("Scene.ocraft");
+    io::save(&p, &full()).unwrap();
+    a.open_path(p, false);
+    assert!(!a.dirty);
+    std::fs::remove_dir_all(d).unwrap();
+}
