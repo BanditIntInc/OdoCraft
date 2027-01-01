@@ -1020,7 +1020,9 @@ pub fn evaluate(k: Kind, base: &Mesh, p: &Params, cx: &Cx) -> Result<Mesh, Strin
                 return Err("Select one or more edges first".into());
             }
             let e = m.sel_e.clone();
-            ops::bevel_edges(&mut m, &e, p.f("inset"), p.u("level"), p.f("depth"));
+            if !ops::bevel_edges(&mut m, &e, p.f("inset"), p.u("level"), p.f("depth")) {
+                return Err("Select edges that lie inside the surface".into());
+            }
         }
         Kind::VertBevel | Kind::VertExtrude => {
             if m.sel_v.is_empty() {
@@ -1031,6 +1033,8 @@ pub fn evaluate(k: Kind, base: &Mesh, p: &Params, cx: &Cx) -> Result<Mesh, Strin
                 ops::bevel_verts(&mut m, &v, p.f("inset"));
             } else if p.f("inset") > 0.0 {
                 ops::extrude_verts(&mut m, &v, p.f("inset"), p.f("shift"));
+            } else if p.f("shift") != 0.0 {
+                return Err("Set Width above zero".into());
             }
         }
         Kind::VertMerge => {

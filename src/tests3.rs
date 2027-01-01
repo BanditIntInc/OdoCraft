@@ -389,6 +389,15 @@ fn keys_and_playing() {
 }
 
 #[test]
+fn rekeying_takes_the_new_ease() {
+    let mut t = crate::anim::Track { chan: 0, keys: vec![] };
+    t.put(10.0, 1.0, 0);
+    t.put(10.0, 2.0, 2);
+    assert_eq!(t.keys.len(), 1);
+    assert_eq!((t.keys[0].v, t.keys[0].ease), (2.0, 2));
+}
+
+#[test]
 fn links_between_items() {
     for (k, cmd) in crate::anim::LinkKind::ALL.iter().enumerate() {
         let mut a = fresh("unit=cube,drop,run=New Mesh,tool=curve,pt=-1:0:0,pt=0:0:0,pt=1:0:0,drop,mode=i,one=0,item=3");

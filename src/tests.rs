@@ -179,6 +179,16 @@ fn edge_bevel() {
     for level in [0, 1, 2] {
         sound(&run(Kind::EdgeBevel, &p, Mode::Edge, &[("inset", 0.05), ("level", level as f32)]), "open bevel");
     }
+    // A single face has only border edges, and none of them can be bevelled: the tool must say so.
+    let mut quad = Mesh::default();
+    for v in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
+        quad.add_vert(Vec3::new(v.0, v.1, 0.0));
+    }
+    quad.add_poly((0..4).collect(), &Poly::default());
+    quad.sel_e = quad.topo().edges.clone();
+    let mut set = Kind::EdgeBevel.defaults();
+    set.set("inset", 0.1);
+    assert!(evaluate(Kind::EdgeBevel, &quad, &set, &Cx { mode: Mode::Edge, ..Default::default() }).is_err());
 }
 
 #[test]
@@ -192,6 +202,10 @@ fn vertex_tools() {
     closed(&run(Kind::VertBevel, &m, Mode::Vert, &[("inset", 0.3)]), "all vertices");
     let x = run(Kind::VertExtrude, &m, Mode::Vert, &[("inset", 0.2), ("shift", 0.3)]);
     closed(&x, "vertex extrude");
+    // A shift needs a width to push out; without one the tool must say so instead of doing nothing.
+    let mut set = Kind::VertExtrude.defaults();
+    set.set("shift", 0.5);
+    assert!(evaluate(Kind::VertExtrude, &m, &set, &Cx { mode: Mode::Vert, ..Default::default() }).is_err());
     let mut a = cube();
     a.append(&cube());
     assert_eq!(merge_verts(&mut a, &(0..16).collect::<Vec<_>>(), 0.001, true), 8);
@@ -237,6 +251,15 @@ fn slicing() {
     sound(&c, "U shape");
     assert_eq!(c.polys.len(), 3);
     near((0..3).map(|i| c.area(i)).sum::<f32>(), 5.0);
+    // A line across the notch of an L meets its outline four times; the chord across the notch is no cut.
+    let mut l = Mesh::default();
+    for p in [(0., 0.), (2., 0.), (2., 1.), (1., 1.), (1., 2.), (0., 2.)] {
+        l.add_vert(Vec3::new(p.0, p.1, 0.0));
+    }
+    l.add_poly((0..6).collect(), &Poly::default());
+    plane_slice(&mut l, &[0], Vec3::new(1.25, 1.25, 0.0), Vec3::new(1.0, 1.0, 0.0));
+    sound(&l, "L slice");
+    assert_eq!(l.sel_e.len(), 2);
 }
 
 #[test]

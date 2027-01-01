@@ -299,8 +299,8 @@ fn fit_sphere(pts: &[Vec3]) -> Option<(Vec3, f32)> {
     (err < 0.02 && r < 8.0).then_some((c * ext + o, r * ext))
 }
 
-/// Replaces edges by a flat or rounded band. Returns the new polygons.
-pub fn bevel_edges(m: &mut Mesh, edges: &[E], width: f32, level: usize, depth: f32) {
+/// Replaces edges by a flat or rounded band. Returns false when no selected edge can be bevelled.
+pub fn bevel_edges(m: &mut Mesh, edges: &[E], width: f32, level: usize, depth: f32) -> bool {
     let t = m.topo();
     let n = if level == 0 { 1 } else { 2 * level };
     let used = m.used();
@@ -316,8 +316,11 @@ pub fn bevel_edges(m: &mut Mesh, edges: &[E], width: f32, level: usize, depth: f
             list.push(*e);
         }
     }
-    if list.is_empty() || width == 0.0 {
-        return;
+    if list.is_empty() {
+        return false;
+    }
+    if width == 0.0 {
+        return true;
     }
     let sel: Set<E> = list.iter().copied().collect();
     let mut verts: Vec<u32> = vec![];
@@ -511,6 +514,7 @@ pub fn bevel_edges(m: &mut Mesh, edges: &[E], width: f32, level: usize, depth: f
     }
     m.drop_orphans(&used);
     m.prune_edges();
+    true
 }
 
 /// Points of the band's cross-section at `v`, from `a` to `b` (both included).
@@ -901,13 +905,13 @@ pub fn plane_slice(m: &mut Mesh, list: &[u32], origin: Vec3, normal: Vec3) {
                 let q = parts[i];
                 if let Some(new) = split_poly_inside(m, q, a, b) {
                     parts.push(new);
+                    made.push(ek(a, b));
                     if chosen.contains(&p) {
                         m.sel_p.push(new);
                     }
                     break;
                 }
             }
-            made.push(ek(a, b));
         }
     }
     m.sel_v.clear();

@@ -484,7 +484,22 @@ pub fn offset(m: &mut Mesh, list: &[usize], d: f32) {
                 p[i] + (s + t) * (d / (1.0 + s.dot(t)).max(0.2))
             })
             .collect();
-        add(m, &q, c.kind, c.closed);
+        if c.kind != Line::Bezier {
+            add(m, &q, c.kind, c.closed);
+            continue;
+        }
+        // Handles keep their shape: each control point moves with the anchor it belongs to.
+        let shifted: Vec<Vec3> = c
+            .v
+            .iter()
+            .enumerate()
+            .map(|(j, v)| {
+                let a = (j / 3 + usize::from(j % 3 == 2)) % k;
+                m.pos[*v as usize] + q[a] - p[a]
+            })
+            .collect();
+        let v: Vec<u32> = shifted.into_iter().map(|x| m.add_vert(x)).collect();
+        m.curves.push(Curve { kind: c.kind, v, closed: c.closed });
     }
 }
 
