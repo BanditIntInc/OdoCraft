@@ -255,14 +255,11 @@ pub fn fuse_all(parts: &[(Mesh, u8)], round: f32, detail: usize) -> Result<Mesh,
     let all: Vec<&Mesh> = parts.iter().map(|p| &p.0).collect();
     let g = grid(&all, h, round * 0.3)?;
     let band = h * 3.0 + round;
-    let body = |role: u8| -> Result<Option<Vec<f32>>, String> {
+    // Parts without a body, such as lone lines, are left out.
+    let body = |role: u8| -> Option<Vec<f32>> {
         let mut all: Option<Vec<f32>> = None;
         for (m, _) in parts.iter().filter(|p| p.1 == role) {
-            let shs = shells(m);
-            if shs.is_empty() {
-                return Err("Two shapes are needed for this".to_string());
-            }
-            for s in shs {
+            for s in shells(m) {
                 let f = field(&g, &Blade::new(&ops::extract(m, &s)), band);
                 all = Some(match all {
                     None => f,
@@ -270,13 +267,13 @@ pub fn fuse_all(parts: &[(Mesh, u8)], round: f32, detail: usize) -> Result<Mesh,
                 });
             }
         }
-        Ok(all)
+        all
     };
-    let mut f = body(1)?.unwrap_or_default();
-    if let Some(cut) = body(2)? {
+    let mut f = body(1).ok_or("The main shape has no body to fuse")?;
+    if let Some(cut) = body(2) {
         f.iter_mut().zip(cut).for_each(|(a, b)| *a = -soft_min(-*a, b, round));
     }
-    if let Some(keep) = body(3)? {
+    if let Some(keep) = body(3) {
         f.iter_mut().zip(keep).for_each(|(a, b)| *a = -soft_min(-*a, -b, round));
     }
     let mut m = nets(&g, &mut f);
