@@ -224,7 +224,7 @@ impl App {
             }
             if ui.button("Save...").clicked()
                 && let Some(p) = crate::io::FileDialog::new().add_filter("Script", &["rhai"]).set_file_name("Script.rhai").save_file()
-                && let Err(e) = std::fs::write(&p, &self.script.text)
+                && let Err(e) = crate::io::write_safely(&p, self.script.text.as_bytes())
             {
                 self.warn(format!("Could not save the script: {e}"));
             }
