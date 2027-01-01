@@ -143,6 +143,25 @@ fn fusion_and_retopology() {
 }
 
 #[test]
+fn degenerate_shapes_are_refused() {
+    let a = cube(Vec3::ZERO, Vec3::ONE);
+    // A mesh whose polygons all have two corners has no body to fuse.
+    let line = Mesh { pos: vec![Vec3::ZERO, Vec3::X], polys: vec![Poly { v: vec![0, 1], ..Default::default() }], ..Default::default() };
+    assert!(sdf::fuse(&a, &line, 0, 0.1, 40).is_err());
+    assert!(sdf::fuse(&line, &a, 0, 0.1, 40).is_err());
+    assert!(sdf::fuse_all(&[(line.clone(), 1), (a.clone(), 2)], 0.1, 40).is_err());
+    // Next to a main shape such a part is left out, whatever its role, and the rest is fused.
+    for role in 1..=3 {
+        let m = sdf::fuse_all(&[(a.clone(), 1), (line.clone(), role)], 0.1, 40).unwrap();
+        assert!((vol(&m) - 1.0).abs() < 0.03, "role {role}: {}", vol(&m));
+    }
+    // Four coincident points enclose no area, so there is nothing to cover.
+    let tri = |v: [u32; 3]| Poly { v: v.to_vec(), ..Default::default() };
+    let tet = Mesh { pos: vec![Vec3::new(0.2, 0.3, 0.4); 4], polys: vec![tri([0, 1, 2]), tri([0, 3, 1]), tri([1, 3, 2]), tri([0, 2, 3])], ..Default::default() };
+    assert!(sdf::retopo(&tet, 100, 0.0).is_err());
+}
+
+#[test]
 fn growing_along_curves() {
     let path: Vec<Vec3> = (0..=16).map(|i| i as f32 / 16.0 * 3.0).map(|a| Vec3::new(a.cos(), a * 0.3, a.sin())).collect();
     let t = curve::tube(&path, false, (0.1, 0.05), 12, true);

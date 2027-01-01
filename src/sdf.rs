@@ -187,6 +187,9 @@ fn nets(g: &Grid, f: &mut [f32]) -> Mesh {
 }
 
 fn grid(l: &[&Mesh], h: f32, pad: f32) -> Result<Grid, String> {
+    if !h.is_finite() || h <= 0.0 {
+        return Err("This shape has no usable size to work on".into());
+    }
     let (mut a, mut b) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
     for (x, y) in l.iter().filter_map(|m| m.bounds_all()) {
         a = a.min(x);
@@ -198,7 +201,7 @@ fn grid(l: &[&Mesh], h: f32, pad: f32) -> Result<Grid, String> {
     let pad = pad + h * 2.5;
     let n = ((b - a + pad * 2.0) / h).ceil() + 1.0;
     // Sizes beyond what numbers can hold give "not a number", which is never below the limit.
-    if (n.x * n.y * n.z).is_nan() || n.x * n.y * n.z > 9e6 {
+    if !n.is_finite() || n.x * n.y * n.z > 9e6 {
         return Err("That is too fine for this shape; use a coarser setting".into());
     }
     Ok(Grid { n: [n.x as usize, n.y as usize, n.z as usize], lo: a - pad, h })
@@ -213,7 +216,7 @@ pub fn fuse(a: &Mesh, b: &Mesh, op: usize, round: f32, detail: usize) -> Result<
     let h = (hi - lo).max_element().max(1e-6) / detail.clamp(8, 200) as f32;
     let g = grid(&[a, b], h, round * 0.3)?;
     let band = h * 3.0 + round;
-    let body = |m: &Mesh, r: f32| -> Vec<f32> {
+    let body = |m: &Mesh, r: f32| -> Result<Vec<f32>, String> {
         let mut all: Option<Vec<f32>> = None;
         for s in shells(m) {
             let f = field(&g, &Blade::new(&ops::extract(m, &s)), band);
@@ -222,9 +225,9 @@ pub fn fuse(a: &Mesh, b: &Mesh, op: usize, round: f32, detail: usize) -> Result<
                 Some(x) => x.into_iter().zip(f).map(|(a, b)| soft_min(a, b, r)).collect(),
             });
         }
-        all.unwrap_or_default()
+        all.ok_or_else(|| "Two shapes are needed for this".to_string())
     };
-    let (fa, fb) = (body(a, 0.0), body(b, if op == 0 { round } else { 0.0 }));
+    let (fa, fb) = (body(a, 0.0)?, body(b, if op == 0 { round } else { 0.0 })?);
     let mut f: Vec<f32> = fa
         .into_iter()
         .zip(fb)
@@ -252,6 +255,7 @@ pub fn fuse_all(parts: &[(Mesh, u8)], round: f32, detail: usize) -> Result<Mesh,
     let all: Vec<&Mesh> = parts.iter().map(|p| &p.0).collect();
     let g = grid(&all, h, round * 0.3)?;
     let band = h * 3.0 + round;
+    // Parts without a body, such as lone lines, are left out.
     let body = |role: u8| -> Option<Vec<f32>> {
         let mut all: Option<Vec<f32>> = None;
         for (m, _) in parts.iter().filter(|p| p.1 == role) {
@@ -265,7 +269,7 @@ pub fn fuse_all(parts: &[(Mesh, u8)], round: f32, detail: usize) -> Result<Mesh,
         }
         all
     };
-    let mut f = body(1).unwrap_or_default();
+    let mut f = body(1).ok_or("The main shape has no body to fuse")?;
     if let Some(cut) = body(2) {
         f.iter_mut().zip(cut).for_each(|(a, b)| *a = -soft_min(-*a, b, round));
     }
@@ -332,6 +336,9 @@ pub fn retopo(m: &Mesh, count: usize, sharp: f32) -> Result<Mesh, String> {
         return Err("This needs a closed shape. Close the holes first".into());
     }
     let area: f32 = all.iter().map(|p| m.area(*p as usize)).sum();
+    if area <= 0.0 {
+        return Err("This shape has no area to cover".into());
+    }
     // The net crosses slanted parts a little more often than flat ones.
     let h = (area / count.max(6) as f32 * 1.35).sqrt();
     let g = grid(&[m], h, 0.0)?;
