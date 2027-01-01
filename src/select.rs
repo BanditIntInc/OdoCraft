@@ -552,7 +552,7 @@ impl App {
                 num_row(ui, "Weight to Select", &mut self.how.weight, Unit::Pct, 0.0, 1.0);
                 list(ui, "Weighting Method", &["All", "Any", "Average"], &mut self.how.part);
                 if k == 2 {
-                    let l: Vec<String> = self.scene.mesh().map(|m| m.maps.iter().map(|m| m.name.clone()).collect()).unwrap_or_default();
+                    let l: Vec<String> = self.scene.mesh().map(|m| crate::wool::plain_maps(m)).unwrap_or_default();
                     if !l.is_empty() {
                         self.how.map = self.how.map.min(l.len() - 1);
                         list(ui, "Vertex Map", &l.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &mut self.how.map);

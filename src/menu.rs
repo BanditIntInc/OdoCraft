@@ -214,6 +214,8 @@ impl App {
             "quad" => self.quad,
             "time" => self.show_time,
             "names" => self.names,
+            "hair" => self.hair_on(v),
+            "grain" => self.grain_on(v),
             _ => false,
         }
     }
@@ -332,7 +334,9 @@ impl App {
                 let Some(b) = B::ALL.into_iter().find(|b| b.label() == v) else { return false };
                 self.go_shelf(Shelf::Paint);
                 self.go_tab(match b {
-                    B::Weight | B::Mask => LeftTab::Weights,
+                    b if b.on_weights() => LeftTab::Weights,
+                    b if b.on_hair() => LeftTab::Hair,
+                    b if b.on_grains() => LeftTab::Particle,
                     b if b.on_picture() => LeftTab::Paint,
                     _ => LeftTab::Sculpt,
                 });
@@ -357,6 +361,8 @@ impl App {
                 self.say(format!("Forgot {n} steps"));
             }
             "help" => self.show_help = true,
+            "hair" => return self.hair_do(v),
+            "grain" => return self.grain_do(v),
             "about" => self.show_about = true,
             _ => return false,
         }

@@ -78,6 +78,7 @@ impl Item {
             (9, _) => self.along,
             (_, What::Light(l)) => l.power,
             (_, What::Camera(k)) => k.focal,
+            (_, What::Grains(g)) => g.p.f("rate"),
             _ => 0.0,
         }
     }
@@ -92,6 +93,7 @@ impl Item {
             (9, _) => self.along = v,
             (_, What::Light(l)) => l.power = v.max(0.0),
             (_, What::Camera(k)) => k.focal = v.max(1e-4),
+            (_, What::Grains(g)) => g.p.set("rate", v),
             _ => {}
         }
     }
@@ -158,6 +160,11 @@ pub fn axes(m: Mat4) -> Mat3 {
 impl Scene {
     /// Puts every item where its keys say it is at a moment.
     pub fn go_to(&mut self, t: f32) {
+        self.key_to(t);
+        self.follow();
+        self.settle_dust();
+    }
+    pub fn key_to(&mut self, t: f32) {
         self.time.now = t;
         for i in &mut self.items {
             for k in std::mem::take(&mut i.keys) {
@@ -167,7 +174,6 @@ impl Scene {
                 }
             }
         }
-        self.follow();
     }
     /// Lets linked items follow their partners.
     pub fn follow(&mut self) {

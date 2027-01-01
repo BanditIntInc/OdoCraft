@@ -147,6 +147,7 @@ pub fn defaults(k: Kind) -> Vec<Attr> {
         SubdivEdges => v.push(int("count", "Parts", 2, 2, 512)),
         CurveOffset => v.extend([dist("shift", "Distance", 0.0), pick("of", "Curves", 0, &["All", "Open", "Closed"]), yes("trio", "Both Sides", false)]),
         Crease => v.push(Attr { min: -1.0, max: 1.0, ..pct("amount", "Weight", 0.0) }),
+        GuideMake | GuideEdit | GuideTack => v = crate::hair::defaults(k),
         Loft => v.extend([int("across", "Points Along Curves", 12, 2, 512), int("segs", "Segments Between", 1, 1, 256)]),
         Retopo => v.extend([int("count", "Polygon Count", 2000, 24, 60000), ang("angle", "Keep Edges Above", 40.0)]),
         _ => {}
@@ -183,6 +184,9 @@ pub fn hint(k: Kind) -> &'static str {
         Boolean | SolidDrill | AxisDrill | Fusion => "Works with the other mesh, or with the selected separate part of this one. Press Apply.",
         CurveSlice => "Cuts along the curves of this mesh or another one. Press Apply.",
         PrimSlice => "Drag in the view to place the cutting shape.",
+        GuideMake => "Click in the view: hairs to comb grow from the selected polygons. Drag sideways for the length, up for the bend.",
+        GuideEdit => "Click in the view, drag sideways for the strength. Works on guides with selected points, or on all.",
+        GuideTack => "Click in the view: the guides are set back onto the surface. Drag sideways to turn them.",
         Crease => "Drag sideways: the edges get a sharper or softer crease in the subdivision surface.",
         EdgeExtrude => "Drag left and right for the width, up and down for the height.",
         QuickAlign => "Click the part to align to; drag to choose one axis. Right button: turn to face the same way. Shift takes connected parts along, Ctrl flattens.",
@@ -440,7 +444,7 @@ fn pen(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
             }
             let reach = m.bounds_all().map(|(a, b)| (b - a).length()).unwrap_or(1.0) * 4.0 + l[0].length();
             let list = m.work_polys();
-            *m = cut::knife(m, &list, cut::curtain(&l, look, reach));
+            *m = cut::knife(m, &list, cut::curtain(&l, look, reach))?;
         }
         EdgeSlice if n > 1 => {
             for w in pts.windows(2) {
@@ -455,7 +459,7 @@ fn pen(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
                 // The cut reaches a hair past both points so that it surely meets the edges.
                 let l = [w[0] - d * 1e-4, w[1] + d * 1e-4];
                 let list: Vec<u32> = m.work_polys().into_iter().filter(|q| m.normal(*q as usize).dot(up) > 0.0).collect();
-                *m = cut::knife(m, &list, cut::curtain(&l, up, len));
+                *m = cut::knife(m, &list, cut::curtain(&l, up, len))?;
             }
         }
         PenExtrude | SketchExtrude | CurveExtrude if n > 0 => {
@@ -530,6 +534,7 @@ pub fn run(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
             m.clear_sel();
         }
         Clone | Scatter => crate::dup::build(k, m, p, cx)?,
+        GuideMake | GuideEdit | GuideTack => crate::hair::run(k, m, p, cx)?,
         Paste => crate::dup::paste(m, p, cx)?,
         Symmetrize => more::symmetrize(m, p.u("axis"), p.f("at"), p.u("side") == 0),
         Boolean => {
@@ -562,9 +567,11 @@ pub fn run(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
                 return Err("Draw a curve first, in this mesh or another one".into());
             }
             let reach = m.bounds_all().map(|(a, b)| a.abs().max(b.abs()).length()).unwrap_or(1.0) * 2.0 + lines.iter().flatten().map(|q| q.length()).fold(0.0, f32::max) + 1.0;
-            let sheets = lines.iter().flat_map(|l| cut::curtain(l, dir, reach)).collect();
+            // Finely sampled curves are straight for most of their way; every piece less makes the cut much lighter.
+            let fine = m.bounds_all().map_or(1.0, |(a, b)| a.distance(b)) * 1e-4;
+            let sheets = lines.iter().flat_map(|l| cut::curtain(&cut::lean(l, fine), dir, reach)).collect();
             let l = m.work_polys();
-            *m = cut::knife(m, &l, sheets);
+            *m = cut::knife(m, &l, sheets)?;
         }
         PrimSlice => {
             solid(m);
@@ -578,7 +585,7 @@ pub fn run(k: Kind, m: &mut Mesh, p: &Params, cx: &Cx) -> Result<(), String> {
                 _ => prims::cylinder(c, s, a, p.u("sides"), 1, (true, true), 0.0),
             };
             let l = m.work_polys();
-            *m = cut::knife(m, &l, cut::Blade::new(&b).tris);
+            *m = cut::knife(m, &l, cut::Blade::new(&b).tris)?;
         }
         Fusion => {
             let (a, b) = pair(m, cx)?;

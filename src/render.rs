@@ -7,7 +7,7 @@ use glam::{Mat3, Mat4, Vec3};
 use rayon::prelude::*;
 use std::f32::consts::{PI, TAU};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 pub struct Eye {
     pub at: Mat4,
@@ -17,6 +17,11 @@ pub struct Eye {
     /// Distance between the eyes in metres.
     pub apart: f32,
 }
+
+/// Most hairs of one coat in a finished picture; a closer coat is drawn with fewer, thicker ones.
+const HAIRS: usize = 160_000;
+/// Most triangles of all coats in a picture together, for hairs with many segments.
+const COAT: usize = 4_000_000;
 
 struct Stage {
     bvh: Bvh,
@@ -40,18 +45,49 @@ struct Stage {
     dense: bool,
 }
 
+/// Pictures being worked on. Each holds a whole scene in triangles, so only two may do so at a time: a finished picture and
+/// the live one. The rest wait, and quit when they are not wanted any more.
+static BUSY: Mutex<usize> = Mutex::new(0);
+static FREE: Condvar = Condvar::new();
+const AT_ONCE: usize = 2;
+struct Seat;
+impl Seat {
+    fn take(stop: &AtomicBool) -> Option<Seat> {
+        let mut n = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        while !stop.load(Relaxed) {
+            if *n < AT_ONCE {
+                *n += 1;
+                return Some(Seat);
+            }
+            n = FREE.wait_timeout(n, std::time::Duration::from_millis(15)).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        None
+    }
+}
+impl Drop for Seat {
+    fn drop(&mut self) {
+        *BUSY.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        FREE.notify_one();
+    }
+}
+
 /// How far the nearest surface lies along a ray.
 pub fn ahead(s: &Scene, o: Vec3, d: Vec3) -> Option<f32> {
-    let g = Stage::build(s);
+    let g = Stage::build(s, &AtomicBool::new(false))?;
     g.bvh.hit(o, d, g.eps, f32::INFINITY, false).map(|h| h.t)
 }
 impl Stage {
-    fn build(s: &Scene) -> Stage {
+    /// None when it was stopped on the way.
+    fn build(s: &Scene, stop: &AtomicBool) -> Option<Stage> {
         let angles: Vec<f32> = s.materials.iter().map(|m| m.smooth).collect();
         let (mut tri, mut nrm, mut mat, mut lights) = (vec![], vec![], vec![], vec![]);
         let (mut uv, mut of, mut back) = (vec![], vec![], vec![]);
         let mut book = Book::new(s);
+        let furry: usize = s.items.iter().filter(|i| s.shown(i.id) && crate::hair::hairy(s, i)).filter_map(|i| Some(crate::hair::coats(s, &mut book, i.id, &s.shape(i.id)?.0).len())).sum::<usize>().max(1);
         for i in s.items.iter().filter(|i| s.shown(i.id)) {
+            if stop.load(Relaxed) {
+                return None;
+            }
             let w = s.world(i.id);
             match &i.what {
                 What::Mesh(_) | What::Instance(_) | What::Replica(..) => {
@@ -61,7 +97,47 @@ impl Stage {
                     let n3 = Mat3::from_mat4(w).inverse().transpose();
                     let flip = Mat3::from_mat4(w).determinant() < 0.0;
                     back.push(w.inverse());
-                    for (k, t) in d.tris.iter().enumerate() {
+                    let shape = bent.as_ref().unwrap_or(&m);
+                    let coats = crate::hair::coats(s, &mut book, i.id, &m);
+                    let mut bare = vec![false; m.polys.len()];
+                    for (id, on) in &coats {
+                        let Some(Kind::Fur(f)) = s.layer(*id).map(|l| &l.kind) else { continue };
+                        let (tube, taper) = (f.p.u("type") == 1, f.p.f("taper"));
+                        let most = HAIRS.min(COAT / furry / (f.p.u("maxSegment").max(1) * if tube { 6 } else { 2 }));
+                        let grow = crate::hair::Grow { m: shape, d: &d, fur: f, on, recipes: &book.recipes, pics: &s.images, world: w, share: 1.0, most };
+                        let l = grow.hairs();
+                        if stop.load(Relaxed) {
+                            return None;
+                        }
+                        // Every hair gets its own piece of the lists, so they can be filled side by side.
+                        let made: Vec<_> = l
+                            .par_iter()
+                            .map(|h| {
+                                let mut out = Vec::with_capacity(h.pts.len() * 6);
+                                crate::hair::solid(h, tube, taper, |p, n| {
+                                    let p = p.map(|p| w.transform_point3(p));
+                                    // Light falls on the coat as a whole as much as on the single hair.
+                                    let n = n.map(|n| (n3 * (n + h.n * 0.6)).normalize_or_zero());
+                                    out.push(if flip { ([p[0], p[2], p[1]], [n[0], n[2], n[1]]) } else { (p, n) });
+                                });
+                                out
+                            })
+                            .collect();
+                        for (h, l) in l.iter().zip(made) {
+                            let r = on[h.poly as usize].unwrap();
+                            for (p, n) in l {
+                                tri.push(p);
+                                nrm.push(n);
+                                uv.push([h.uv; 3]);
+                                of.push(back.len() as u32 - 1);
+                                mat.push(r);
+                            }
+                        }
+                        if f.p.b("furOnly") {
+                            on.iter().zip(&mut bare).for_each(|(o, b)| *b |= o.is_some());
+                        }
+                    }
+                    for (k, t) in d.tris.iter().enumerate().filter(|(k, _)| !bare[d.poly[*k] as usize]) {
                         let mut p = t.map(|v| w.transform_point3(d.pos[v as usize]));
                         let mut n = d.nrm[k].map(|n| (n3 * n).normalize_or_zero());
                         let mut t = d.uv.get(k).copied().unwrap_or([glam::Vec2::NAN; 3]);
@@ -85,7 +161,10 @@ impl Stage {
         let ext = tri.iter().flatten().fold(0f32, |a, p| a.max(p.abs().max_element()));
         let recipes = book.recipes;
         let dense = recipes.iter().all(|r| !r.holes && r.base.0[S_FLAG] > 0.5);
-        Stage { bvh: Bvh::build(&tri), tri, nrm, geo, mat, of, recipes, back, lights, env: s.env.clone(), sky: shade::sky(s), eps: (ext * 2e-6).max(1e-5), uv, images: s.images.clone(), dense }
+        if stop.load(Relaxed) {
+            return None;
+        }
+        Some(Stage { bvh: Bvh::build(&tri), tri, nrm, geo, mat, of, recipes, back, lights, env: s.env.clone(), sky: shade::sky(s), eps: (ext * 2e-6).max(1e-5), uv, images: s.images.clone(), dense })
     }
     fn heaven(&self, d: Vec3) -> Vec3 {
         let c = self.env.color(d);
@@ -550,10 +629,11 @@ impl Job {
         let sh = shared.clone();
         std::thread::spawn(move || {
             // Two cores stay free so the window keeps responding.
+            let Some(_seat) = Seat::take(&sh.stop) else { return sh.finished.store(true, Relaxed) };
             let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(2).max(1);
             let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(n).build() else { return };
             pool.install(|| {
-                let st = Stage::build(&scene);
+                let Some(st) = Stage::build(&scene, &sh.stop) else { return };
                 let cam = &eye.cam;
                 // The film is as wide as the picture; the height follows from the picture's shape.
                 let (fw, fh) = (cam.film[0], cam.film[0] * h as f32 / w as f32);
@@ -663,4 +743,23 @@ pub fn save_png(path: &std::path::Path, w: usize, h: usize, rgba: &[u8]) -> Resu
     let mut o = e.write_header().map_err(|e| e.to_string())?;
     o.write_image_data(rgba).map_err(|e| e.to_string())?;
     o.finish().map_err(|e| e.to_string())
+}
+
+#[test]
+fn outdated_pictures_do_not_pile_up() {
+    let s = Scene::empty();
+    let eye = || Eye { at: Mat4::from_translation(Vec3::Z * 4.0), cam: Camera::default(), wide: 0, apart: 0.0 };
+    let mut live: Option<Job> = None;
+    for _ in 0..40 {
+        // As when a slider is dragged: each new picture replaces the last one.
+        live = Some(Job::start(&s, eye(), || {}));
+        assert!(*BUSY.lock().unwrap() <= AT_ONCE);
+    }
+    let shared = live.as_ref().unwrap().shared.clone();
+    drop(live);
+    let t = std::time::Instant::now();
+    while !shared.finished.load(Relaxed) {
+        assert!(t.elapsed().as_secs() < 20, "a stopped picture ends");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }

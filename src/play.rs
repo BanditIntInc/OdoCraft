@@ -74,7 +74,7 @@ impl Play {
         self.button(p, Btn::Primary, false, m);
         self.step(vec![], NONE);
     }
-    fn path(&mut self, pts: &[(f32, f32)], b: Btn, m: Modifiers) {
+    pub fn path(&mut self, pts: &[(f32, f32)], b: Btn, m: Modifiers) {
         self.t += 1.0;
         self.to(pts[0], m);
         self.button(pts[0], b, true, m);
@@ -336,6 +336,7 @@ fn wild(seed: u64, rounds: u32) -> std::collections::BTreeSet<String> {
         Key::ArrowRight, Key::ArrowUp, Key::ArrowDown, Key::OpenBracket, Key::CloseBracket, Key::Space, Key::Escape, Key::A,
     ];
     let mut p = Play::cube();
+    let mut high = crate::cap::peak();
     let mut last = String::new();
     for i in 0..rounds {
         let m = match rnd(8) {
@@ -360,6 +361,16 @@ fn wild(seed: u64, rounds: u32) -> std::collections::BTreeSet<String> {
             5 | 6 => p.click(near, m),
             7 | 8 => p.drag(near, at, m),
             9 => p.path(&[at, near, (300.0, 200.0), at], if m == SHIFT { Btn::Middle } else { Btn::Secondary }, NONE),
+            // Hair, particles and their brushes.
+            11 if rnd(2) == 0 => {
+                let l: Vec<&str> = crate::kits::all().iter().filter(|t| matches!(t.0, "Hair Tools" | "Particle Tools" | "Particles")).flat_map(|t| &t.1).flat_map(crate::kits::bits).filter_map(|b| if let crate::menu::To::Word(w) = b.to { Some(w) } else { None }).collect();
+                let w = l[rnd(l.len() as u32) as usize];
+                last = w.into();
+                p.app.kit_do(w);
+                if rnd(3) == 0 {
+                    p.app.playing = !p.app.playing;
+                }
+            }
             11 if rnd(3) == 0 => p.click((350.0 + rnd(940) as f32, 31.0), NONE),
             // The toolbox and the tool's settings.
             10 => match rnd(6) {
@@ -373,6 +384,11 @@ fn wild(seed: u64, rounds: u32) -> std::collections::BTreeSet<String> {
                 let a = (1340.0 + rnd(230) as f32, 495.0 + rnd(360) as f32);
                 p.drag(a, (a.0 + rnd(80) as f32 - 40.0, a.1), NONE)
             }
+        }
+        // A single step that needs a lot of memory is worth a look.
+        if crate::cap::peak() > high + (200 << 20) {
+            high = crate::cap::peak();
+            eprintln!("seed {seed} step {i} after {last}: {} MB, log {:?}, {:?}", high >> 20, p.app.log.iter().rev().take(3).collect::<Vec<_>>(), p.app.sess.as_ref().map(|s| (s.kind, s.params.0.iter().map(|a| (a.key, a.val)).collect::<Vec<_>>())));
         }
         if p.app.ask.is_some() {
             p.app.ask = None;
@@ -417,6 +433,7 @@ fn wild_4() {
 #[ignore]
 fn wild_long() {
     // 48 runs wait in one line, so no thread is idle while another still has several to do.
+    // Only a few at a time: each one holds scenes, steps back and pictures of its own.
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let work = || {
         let mut did = std::collections::BTreeSet::new();
@@ -428,7 +445,7 @@ fn wild_long() {
             did.extend(wild(100 + k, 1500));
         }
     };
-    let t: Vec<_> = (0..20).map(|_| std::thread::spawn(work)).collect();
+    let t: Vec<_> = (0..8).map(|_| std::thread::spawn(work)).collect();
     let mut all = std::collections::BTreeSet::new();
     let mut bad = 0;
     for h in t {

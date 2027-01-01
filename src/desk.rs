@@ -623,6 +623,7 @@ fn item_mark(p: &Painter, c: Pos2, i: &Item, main: bool) -> f32 {
             p.rect_filled(Rect::from_min_max(c + vec2(-6.0, -4.0), c + vec2(6.0, 5.0)), 1.5, hex(0x5a646e));
             p.rect_filled(Rect::from_min_max(c + vec2(-6.0, -5.5), c + vec2(-0.5, -3.0)), 1.0, hex(0x5a646e));
         }
+        What::Grains(g) => crate::sand::mark(p, c, g.sort),
         What::Joint => {
             p.add(Shape::convex_polygon(vec![c + vec2(0.0, -6.0), c + vec2(3.4, -2.0), c + vec2(0.0, 6.0), c + vec2(-3.4, -2.0)], hex(0xe8dfa0), Stroke::new(0.8, hex(0x404040))));
         }
@@ -1346,9 +1347,10 @@ impl App {
                 Popup::menu(&s).show(|ui| {
                     ui.set_min_width(120.0);
                     type Test = fn(&What) -> bool;
-                    let l: [(&str, Test); 6] = [
+                    let l: [(&str, Test); 7] = [
                         ("All", |_| true), ("None", |_| false), ("Meshes", |w| matches!(w, What::Mesh(_) | What::Instance(_) | What::Replica(..))), ("Lights", |w| matches!(w, What::Light(_))), ("Cameras", |w| matches!(w, What::Camera(_))),
                         ("Joints", |w| matches!(w, What::Joint)),
+                        ("Particle Items", |w| matches!(w, What::Grains(_))),
                     ];
                     for (n, t) in l {
                         if ui.button(n).clicked() {
@@ -1409,7 +1411,7 @@ impl App {
             (1, w) => matches!(w, What::Mesh(_) | What::Instance(_) | What::Replica(..)),
             (2, w) => matches!(w, What::Light(_)),
             (3, w) => matches!(w, What::Camera(_)),
-            (_, w) => matches!(w, What::Group | What::Joint),
+            (_, w) => matches!(w, What::Group | What::Joint | What::Grains(_)),
         };
         if want.is_some() || kind > 0 || self.desk.flat {
             let f = want.clone().unwrap_or_default();
@@ -1696,6 +1698,7 @@ impl App {
                     _ => match i.what {
                         What::Light(_) => Unit::Num,
                         What::Camera(_) => Unit::Dist,
+                        What::Grains(ref g) if g.p.has("rate") => Unit::Num,
                         _ => continue,
                     },
                 };
