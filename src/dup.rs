@@ -506,6 +506,14 @@ impl App {
                 if let What::Instance(o) | What::Replica(o, _) = &mut t.what {
                     *o = to.get(o).copied().unwrap_or(*o);
                 }
+                if let Some(f) = &mut t.feed {
+                    f.from = to.get(&f.from).copied().unwrap_or(f.from);
+                }
+                if let What::Grains(g) = &mut t.what {
+                    for o in [&mut g.of, &mut g.sim] {
+                        *o = o.map(|o| to.get(&o).copied().unwrap_or(o));
+                    }
+                }
             }
         }
         self.scene.sel = top.iter().map(|i| to[i]).collect();

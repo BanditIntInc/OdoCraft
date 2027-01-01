@@ -99,7 +99,17 @@ fn drills_and_knives() {
     closed(&s, "stencil");
     near(vol(&s), 1.0, "stencil");
     assert_eq!(s.polys.iter().filter(|p| p.mat == 1).count(), 2);
-    let k = cut::knife(&a, &all, cut::curtain(&[Vec3::new(-1.0, 0.1, 0.0), Vec3::new(0.1, 0.1, 0.0), Vec3::new(0.2, 1.0, 0.0)], Vec3::Z, 3.0));
+    let k = cut::knife(&a, &all, cut::curtain(&[Vec3::new(-1.0, 0.1, 0.0), Vec3::new(0.1, 0.1, 0.0), Vec3::new(0.2, 1.0, 0.0)], Vec3::Z, 3.0)).unwrap();
+    // A straight path needs its two ends only, a corner stays.
+    let l: Vec<Vec3> = (0..=100).map(|i| Vec3::X * i as f32).chain((1..=50).map(|i| Vec3::new(100.0, i as f32, 0.0))).collect();
+    assert_eq!(cut::lean(&l, 1e-3), [Vec3::ZERO, Vec3::X * 100.0, Vec3::new(100.0, 50.0, 0.0)]);
+    // Hundreds of lines across each other would give more pieces than memory can hold: it says so instead.
+    let net: Vec<[Vec3; 3]> = (0..600).flat_map(|i| {
+        let t = i as f32 * 0.0052;
+        let (d, o) = (Vec3::new(t.cos(), t.sin(), 0.0), Vec3::new(-t.sin(), t.cos(), 0.0) * (i % 37) as f32 * 0.01);
+        cut::curtain(&[o - d * 4.0, o + d * 4.0], Vec3::Z, 3.0)
+    }).collect();
+    assert!(cut::knife(&a, &all, net).is_err());
     closed(&k, "knife");
     near(vol(&k), 1.0, "knife");
     assert!(k.polys.len() > 6 && k.polys.len() < 14, "{} polygons", k.polys.len());
@@ -121,6 +131,11 @@ fn fusion_and_retopology() {
             assert!(vol(&m) > hard * 0.99 && vol(&m) < hard * 1.1, "{} against {hard}", vol(&m));
         }
     }
+    // A body far too large for the grid is refused, not computed.
+    let mut vast = a.clone();
+    vast.pos.iter_mut().for_each(|p| *p *= 3e38);
+    assert!(sdf::fuse(&vast, &vast, 0, 0.1, 40).is_err());
+    assert!(sdf::fuse_all(&[(vast, 1)], 0.1, 40).is_err());
     let r = sdf::retopo(&a, 600, 30.0).unwrap();
     closed(&r, "retopology");
     assert!((300..1200).contains(&r.polys.len()), "{}", r.polys.len());

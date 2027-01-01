@@ -22,21 +22,52 @@ pub enum Brush {
     Move,
     Spin,
     Scar,
+    Fold,
+    Emboss,
+    Attenuate,
     Mask,
+    SmoothMask,
+    ScaleMask,
     Weight,
+    SmoothWeight,
+    ScaleWeight,
     Paint,
     Airbrush,
     Eraser,
+    Clone,
     Smear,
     Blur,
     Sharpen,
     Fill,
+    Line,
+    Lasso,
+    Radial,
     Gradient,
+    // ---- guides of hair, then loose points
+    Blow,
+    Comb,
+    Curl,
+    Separate,
+    Stretch,
+    RootPuff,
+    SmoothGuides,
+    MoveGuides,
+    SketchGuides,
+    GrainSmooth,
+    Smudge2,
+    Move2,
+    Gather,
+    GatherLine,
+    Whirl,
+    Level,
+    Size,
+    Dissolve,
+    GrainPaint,
 }
 impl Brush {
-    pub const ALL: [Brush; 21] = {
+    pub const ALL: [Brush; 51] = {
         use Brush::*;
-        [Push, Carve, Inflate, Clay, Smooth, Flatten, Pinch, Smudge, Move, Spin, Scar, Mask, Weight, Paint, Airbrush, Eraser, Smear, Blur, Sharpen, Fill, Gradient]
+        [Push, Carve, Inflate, Clay, Smooth, Flatten, Pinch, Smudge, Move, Spin, Scar, Fold, Emboss, Attenuate, Mask, SmoothMask, ScaleMask, Weight, SmoothWeight, ScaleWeight, Paint, Airbrush, Eraser, Clone, Smear, Blur, Sharpen, Fill, Line, Lasso, Radial, Gradient, Blow, Comb, Curl, Separate, Stretch, RootPuff, SmoothGuides, MoveGuides, SketchGuides, GrainSmooth, Smudge2, Move2, Gather, GatherLine, Whirl, Level, Size, Dissolve, GrainPaint]
     };
     pub fn label(self) -> &'static str {
         match self {
@@ -61,13 +92,51 @@ impl Brush {
             Brush::Sharpen => "Sharpen",
             Brush::Fill => "Fill",
             Brush::Gradient => "Gradient",
+            Brush::Fold => "Fold",
+            Brush::Emboss => "Emboss",
+            Brush::Attenuate => "Attenuate",
+            Brush::SmoothMask => "Smooth Mask",
+            Brush::ScaleMask => "Scale Mask",
+            Brush::SmoothWeight => "Smooth Weight",
+            Brush::ScaleWeight => "Scale Weight",
+            Brush::Clone => "Clone",
+            Brush::Line => "Paint Line",
+            Brush::Lasso => "Paint Lasso",
+            Brush::Radial => "Radial Gradient",
+            Brush::Blow => "Blow",
+            Brush::Comb => "Comb",
+            Brush::Curl => "Curl",
+            Brush::Separate => "Separate",
+            Brush::Stretch => "Stretch",
+            Brush::RootPuff => "Root Puff",
+            Brush::SmoothGuides => "Smooth Guides",
+            Brush::MoveGuides => "Move Guides",
+            Brush::SketchGuides => "Sketch Guides",
+            Brush::GrainSmooth => "Smooth Particles",
+            Brush::Smudge2 => "Smudge Particles",
+            Brush::Move2 => "Move Particles",
+            Brush::Gather => "Pinch Particles",
+            Brush::GatherLine => "Tangent Pinch",
+            Brush::Whirl => "Spin Particles",
+            Brush::Level => "Flatten Particles",
+            Brush::Size => "Size",
+            Brush::Dissolve => "Dissolve",
+            Brush::GrainPaint => "Particle Paint",
         }
     }
     pub fn on_picture(self) -> bool {
-        self as usize >= Brush::Paint as usize
+        (Brush::Paint as usize..=Brush::Gradient as usize).contains(&(self as usize))
     }
     pub fn on_weights(self) -> bool {
-        matches!(self, Brush::Mask | Brush::Weight)
+        (Brush::Mask as usize..=Brush::ScaleWeight as usize).contains(&(self as usize))
+    }
+    /// Works on the mask and not on the chosen weight map.
+    pub fn on_mask(self) -> bool {
+        matches!(self, Brush::Mask | Brush::SmoothMask | Brush::ScaleMask)
+    }
+    /// Draws a line on the screen first and paints when the button is let go.
+    pub fn waits(self) -> bool {
+        matches!(self, Brush::Line | Brush::Lasso | Brush::Radial | Brush::Gradient)
     }
 }
 pub const MASK: &str = "Mask";
@@ -83,11 +152,13 @@ pub struct Paint {
     pub map: String,
     pub value: f32,
     pub tex_size: u32,
+    /// Where the Clone brush copies from: picture and dot.
+    from: Option<(usize, [i32; 2])>,
     stroke: Option<Stroke>,
 }
 impl Default for Paint {
     fn default() -> Self {
-        Paint { brush: None, size: 40.0, strength: 0.5, hard: 0.3, color: [0.85, 0.2, 0.12], second: [1.0; 3], map: "Weight".into(), value: 1.0, tex_size: 1024, stroke: None }
+        Paint { brush: None, size: 40.0, strength: 0.5, hard: 0.3, color: [0.85, 0.2, 0.12], second: [1.0; 3], map: "Weight".into(), value: 1.0, tex_size: 1024, from: None, stroke: None }
     }
 }
 /// What has to be remembered from pressing the button until letting go.
@@ -103,9 +174,15 @@ struct Stroke {
     dots: Map<u32, ([u8; 4], f32)>,
     smear: Option<Vec3>,
     image: usize,
+    /// The way the button went, on the screen.
+    path: Vec<Vec2>,
+    /// Mesh points before the stroke.
+    first: Vec<Vec3>,
+    /// For Clone: the picture before the stroke and the way to what is copied.
+    copy: Option<(Arc<Vec<u8>>, [i32; 2])>,
 }
 
-fn fall(t: f32, hard: f32) -> f32 {
+pub fn fall(t: f32, hard: f32) -> f32 {
     let t = ((1.0 - t) / (1.0 - hard).max(1e-3)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -152,6 +229,22 @@ pub fn dab(m: &mut Mesh, t: &Topo, b: Brush, c: Vec3, n: Vec3, r: f32, d: Vec3, 
             }
             Brush::Smudge => q + d * w * k.abs().min(1.0),
             Brush::Spin => c + glam::Quat::from_axis_angle(n, w * k * 0.15) * (q - c),
+            // Draws the surface together into a crease along the stroke.
+            Brush::Fold => {
+                let s = (c - q).reject_from_normalized(n);
+                q + s * w * k.abs() * 0.3 - n * step * w * w * 1.4
+            }
+            // Bumps and dents fade where they are; points do not slide sideways. The other way round they grow.
+            Brush::Attenuate => {
+                let l = &t.vverts[i];
+                if l.is_empty() {
+                    q
+                } else {
+                    let n = normal(m, v);
+                    let h = (l.iter().map(|x| old[*x as usize]).sum::<Vec3>() / l.len() as f32 - q).dot(n);
+                    q + n * (h * (w * k).clamp(-0.5, 1.0))
+                }
+            }
             // A sharp furrow along the stroke with raised rims.
             Brush::Scar => {
                 let t = q.distance(c) / r;
@@ -205,9 +298,20 @@ impl App {
     pub fn painting(&self) -> bool {
         self.paint.brush.is_some() && self.sess.is_none()
     }
+    /// The picture that paint on a material goes to: the one chosen in the shader tree, or the one that colours it.
+    pub fn ink_of(&self, k: usize) -> Option<usize> {
+        let chosen = self.picked.last().filter(|_| self.focus == Focus::Layer).and_then(|l| self.scene.layer(*l)).and_then(|l| match l.kind {
+            crate::shade::Kind::Image { pic, .. } if self.scene.layer_mat(l.id) == Some(k) => pic,
+            _ => None,
+        });
+        chosen.or_else(|| self.scene.tex_of(k))
+    }
     /// Colour of the material below the paint, as the picture stores it.
     fn ground(&self, image: usize) -> Vec3 {
-        let k = (0..self.scene.materials.len()).find(|k| self.scene.tex_of(*k) == Some(image)).unwrap_or(0);
+        let Some(k) = (0..self.scene.materials.len()).find(|k| self.scene.tex_of(*k) == Some(image)) else {
+            // A picture that leads hair: nothing painted means straight up.
+            return if self.scene.layers.iter().any(|l| l.effect == "furLength" && matches!(l.kind, crate::shade::Kind::Image { pic, .. } if pic == Some(image))) { Vec3::ONE } else { Vec3::new(0.5, 0.5, 1.0) };
+        };
         let m = &self.scene.materials[k];
         Vec3::from_array(m.diff_col.map(|c| crate::render::encode(c) as f32 / 255.0))
     }
@@ -215,26 +319,46 @@ impl App {
     /// The button went down over the surface. False when it missed.
     pub fn brush_down(&mut self, s: &Snap, at: Vec2, ctrl: bool, shift: bool) -> bool {
         let (Some(b), Some(id)) = (self.paint.brush, self.active()) else { return false };
+        if b.on_hair() || b.on_grains() {
+            return self.comb_down(s, at, ctrl, shift);
+        }
         let space = self.scene.world(id);
         let (Some(d), Some(m)) = (self.disp(id), self.scene.mesh().cloned()) else { return false };
         let Some((poly, hit, _)) = Looker::new(&m, &d, s, space, false).surface(at) else { return false };
+        if b == Brush::Clone {
+            let i = self.ink_of(m.polys[poly as usize].mat as usize);
+            let dot = i.and_then(|i| self.dot_at(&d, &m, hit, i));
+            let (Some(i), Some(dot)) = (i, dot) else {
+                self.warn("There is no painted picture here to copy from");
+                return true;
+            };
+            if ctrl {
+                self.paint.from = Some((i, dot));
+                self.say("The Clone brush copies from here now");
+                return true;
+            }
+            if self.paint.from.is_none_or(|f| f.0 != i) {
+                self.warn("Hold Ctrl and click the place to copy from first");
+                return true;
+            }
+        }
         self.remember(b.label());
         let mut image = 0;
         if b.on_picture() {
             let k = m.polys[poly as usize].mat as usize;
-            if self.mat_now() != Some(k) {
+            if self.mat_now() != Some(k) && self.ink_of(k) == self.scene.tex_of(k) {
                 self.focus_mat(k);
             }
-            if self.scene.tex_of(k).is_none() || !m.polys.iter().any(|p| p.uvs().is_some()) {
+            if self.ink_of(k).is_none() || !m.polys.iter().any(|p| p.uvs().is_some()) {
                 // The first stroke brings its own picture and texture map along.
                 let steps = self.hist.undo.len();
-                if self.scene.tex_of(k).is_none() {
+                if self.ink_of(k).is_none() {
                     self.new_texture(self.paint.tex_size);
                 }
                 self.need_uv();
                 self.hist.undo.truncate(steps);
             }
-            let Some(i) = self.scene.tex_of(k) else { return false };
+            let Some(i) = self.ink_of(k) else { return false };
             image = i;
         } else if b.on_weights() {
             let n = self.map_name(b);
@@ -252,17 +376,22 @@ impl App {
                 .filter(|x| x.2 > 0.0)
                 .collect();
         }
+        let copy = self.paint.from.filter(|f| b == Brush::Clone && f.0 == image).and_then(|f| {
+            let to = self.dot_at(&d, &m, hit, image)?;
+            Some((self.scene.images[image].px.clone(), [f.1[0] - to[0], f.1[1] - to[1]]))
+        });
         let topo = (!b.on_picture()).then(|| Arc::new(m.topo()));
-        self.paint.stroke = Some(Stroke { at, last: hit, start: hit, topo, held, dots: Map::default(), smear: None, image });
+        self.paint.stroke = Some(Stroke { at, last: hit, start: hit, topo, held, dots: Map::default(), smear: None, image, path: vec![at], first: if b == Brush::Emboss { m.pos.clone() } else { vec![] }, copy });
         match b {
             Brush::Fill => self.flood(None),
-            Brush::Move | Brush::Gradient => {}
+            Brush::Move => {}
+            b if b.waits() => {}
             _ => self.touch(s, at, ctrl, shift),
         }
         true
     }
     fn map_name(&self, b: Brush) -> String {
-        if b == Brush::Mask { MASK.into() } else { self.paint.map.clone() }
+        if b.on_mask() { MASK.into() } else { self.paint.map.clone() }
     }
     fn brush_size(&self, s: &Snap, p: Vec3) -> f32 {
         let w = self.model();
@@ -270,6 +399,9 @@ impl App {
     }
     pub fn brush_move(&mut self, s: &Snap, at: Vec2, ctrl: bool, shift: bool) {
         let Some(b) = self.paint.brush else { return };
+        if self.combing() {
+            return self.comb_move(s, at, ctrl, shift);
+        }
         let Some(k) = &self.paint.stroke else { return };
         let from = k.at;
         if b == Brush::Move {
@@ -290,7 +422,15 @@ impl App {
             }
             return self.scene.set_mesh(id, m);
         }
-        if matches!(b, Brush::Fill | Brush::Gradient) {
+        if b == Brush::Fill || b.waits() {
+            if let Some(k) = &mut self.paint.stroke {
+                if b != Brush::Lasso {
+                    k.path.truncate(1);
+                }
+                if k.path.last().is_some_and(|p| p.distance(at) > 1.0) {
+                    k.path.push(at);
+                }
+            }
             return;
         }
         // Fast strokes are filled up with touches in between.
@@ -306,7 +446,19 @@ impl App {
         }
     }
     pub fn brush_up(&mut self, s: &Snap, at: Vec2) {
-        if self.paint.brush == Some(Brush::Gradient)
+        if self.combing() {
+            return self.comb_up(s);
+        }
+        match self.paint.brush {
+            Some(Brush::Line) => {
+                let Some(from) = self.paint.stroke.as_ref().map(|k| k.at) else { return };
+                let n = ((at.distance(from) / (self.paint.size * 0.22).max(1.5)) as usize).clamp(1, 400);
+                (0..=n).for_each(|i| self.touch(s, from.lerp(at, i as f32 / n as f32), false, false));
+            }
+            Some(Brush::Lasso) => self.lasso(s),
+            _ => {}
+        }
+        if matches!(self.paint.brush, Some(Brush::Gradient | Brush::Radial))
             && let Some(start) = self.paint.stroke.as_ref().map(|k| k.start)
         {
             let space = self.model();
@@ -322,10 +474,10 @@ impl App {
     fn flood(&mut self, fade: Option<(Vec3, Vec3)>) {
         let Some(id) = self.active() else { return };
         let (Some(d), Some(m), Some(k)) = (self.disp(id), self.scene.mesh().cloned(), &self.paint.stroke) else { return };
-        let image = k.image;
+        let (image, round) = (k.image, self.paint.brush == Some(Brush::Radial));
         let on = m.poly_flags(&m.work_polys());
         let (a, b) = (Vec3::from(self.paint.color), Vec3::from(self.paint.second));
-        let mats: Vec<bool> = (0..self.scene.materials.len()).map(|k| self.scene.tex_of(k) == Some(image)).collect();
+        let mats: Vec<bool> = (0..self.scene.materials.len()).map(|k| self.ink_of(k) == Some(image)).collect();
         let i = &mut self.scene.images[image];
         let (w, h) = (i.w as i32, i.h as i32);
         let px = Arc::make_mut(&mut i.px);
@@ -335,12 +487,86 @@ impl App {
                 dots(*uv, d.tris[t].map(|v| d.pos[v as usize]), w, h, |i, q| {
                     let c = match fade {
                         None => a,
+                        Some((s, e)) if round => a.lerp(b, (q.distance(s) / e.distance(s)).min(1.0)),
                         Some((s, e)) => a.lerp(b, ((q - s).dot(e - s) / (e - s).length_squared()).clamp(0.0, 1.0)),
                     };
                     put(px, i, c);
                 });
             }
         }
+    }
+
+    /// The dot of a picture that belongs to a place on the surface.
+    fn dot_at(&self, d: &Disp, m: &Mesh, c: Vec3, image: usize) -> Option<[i32; 2]> {
+        let i = self.scene.images.get(image)?;
+        let (_, t, q) = d.bvh().closest(c, f32::INFINITY)?;
+        let t = t as usize;
+        if self.ink_of(m.polys[d.poly[t] as usize].mat as usize) != Some(image) {
+            return None;
+        }
+        let uv = d.uv.get(t)?;
+        let p = d.tris[t].map(|v| d.pos[v as usize]);
+        let n = (p[1] - p[0]).cross(p[2] - p[0]);
+        let part = |a: Vec3, b: Vec3| (a - q).cross(b - q).dot(n) / n.length_squared();
+        let u = uv[0] * part(p[1], p[2]) + uv[1] * part(p[2], p[0]) + uv[2] * part(p[0], p[1]);
+        u.is_finite().then(|| [(u.x * i.w as f32).floor() as i32, ((1.0 - u.y) * i.h as f32).floor() as i32])
+    }
+    /// Colours what lies inside the line drawn on the screen and can be seen.
+    fn lasso(&mut self, s: &Snap) {
+        let Some(id) = self.active() else { return };
+        let (Some(d), Some(m), Some(k)) = (self.disp(id), self.scene.mesh().cloned(), &self.paint.stroke) else { return };
+        let (image, line) = (k.image, k.path.clone());
+        if line.len() < 3 {
+            return;
+        }
+        let space = self.scene.world(id);
+        let info = s.info(space);
+        let eye = Looker::new(&m, &d, s, space, false);
+        let (lo, hi) = line.iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(a, b), p| (a.min(*p), b.max(*p)));
+        let inside = |p: Vec2| {
+            p.cmpge(lo).all()
+                && p.cmple(hi).all()
+                && (0..line.len())
+                    .filter(|i| {
+                        let (a, b) = (line[*i], line[(i + 1) % line.len()]);
+                        (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+                    })
+                    .count()
+                    % 2
+                    == 1
+        };
+        let mats: Vec<bool> = (0..self.scene.materials.len()).map(|k| self.ink_of(k) == Some(image)).collect();
+        let (color, power) = (Vec3::from(self.paint.color), self.paint.strength);
+        let i = &mut self.scene.images[image];
+        let (w, h) = (i.w as i32, i.h as i32);
+        let mut hit: Map<u32, ()> = Map::default();
+        for (t, uv) in d.uv.iter().enumerate() {
+            let p = d.tris[t].map(|v| d.pos[v as usize]);
+            if !mats[m.polys[d.poly[t] as usize].mat as usize] {
+                continue;
+            }
+            let n = (p[1] - p[0]).cross(p[2] - p[0]);
+            dots(*uv, p, w, h, |i, q| {
+                let (at, deep) = info.project(q);
+                if deep > 0.0 && inside(at) && s.ray(at, space).1.dot(n) < 0.0 && eye.visible(q) {
+                    hit.insert(i, ());
+                }
+            });
+        }
+        let px = Arc::make_mut(&mut i.px);
+        hit.keys().for_each(|i| {
+            let c = rgb(px, *i).lerp(color, power);
+            put(px, *i, c);
+        });
+    }
+    /// The line that a brush which waits has drawn so far.
+    pub fn paint_line(&self) -> Vec<Vec2> {
+        let Some(k) = self.paint.stroke.as_ref().filter(|_| self.paint.brush.is_some_and(|b| b.waits())) else { return vec![] };
+        let mut l = k.path.clone();
+        if self.paint.brush == Some(Brush::Lasso) && l.len() > 2 {
+            l.push(l[0]);
+        }
+        l
     }
 
     /// One touch of the brush below a point of the screen.
@@ -353,7 +579,7 @@ impl App {
         let look = (Mat3::from_mat4(space).inverse() * s.dir).normalize_or_zero();
         let Some(k) = &mut self.paint.stroke else { return };
         let went = hit - std::mem::replace(&mut k.last, hit);
-        let sides: Vec<Option<usize>> = if self.sym.is_some() { vec![None, self.sym] } else { vec![None] };
+        let sides: Vec<Option<usize>> = if self.sym.is_some() && b != Brush::Clone { vec![None, self.sym] } else { vec![None] };
         let flip = |mut v: Vec3, a: Option<usize>| {
             if let Some(a) = a {
                 v[a] = -v[a];
@@ -368,6 +594,7 @@ impl App {
             return;
         }
         let topo = k.topo.clone().unwrap();
+        let first = k.first.clone();
         let mut n = (*m).clone();
         for a in sides {
             let c = flip(hit, a);
@@ -381,7 +608,9 @@ impl App {
                     let w = fall(p.distance(c) / r, hard) * power;
                     if w > 0.0 {
                         let near = &topo.vverts[v];
-                        let to = if shift && !near.is_empty() { near.iter().map(|x| old[*x as usize]).sum::<f32>() / near.len() as f32 } else { to };
+                        let to = if b == Brush::ScaleMask || b == Brush::ScaleWeight { map.val[v] * if ctrl { 1.3 } else { 0.7 } } else { to };
+                        let even = shift || matches!(b, Brush::SmoothMask | Brush::SmoothWeight);
+                        let to = if even && !near.is_empty() { near.iter().map(|x| old[*x as usize]).sum::<f32>() / near.len() as f32 } else { to };
                         map.val[v] += (to - map.val[v]) * w.min(1.0);
                     }
                 }
@@ -391,6 +620,19 @@ impl App {
             let near: Vec3 = (0..m.polys.len()).filter(|p| m.poly_center(*p).distance(c) < r).map(|p| m.normal(p) * m.area(p)).sum();
             let up = near.normalize_or(flip(m.normal(poly as usize), a));
             let sign = if ctrl { -1.0 } else { 1.0 };
+            if b == Brush::Emboss && !shift && first.len() == n.pos.len() {
+                // Every place rises by the same height at most, however often the stroke passes.
+                let mask = n.map(MASK).map(|k| k.val.clone());
+                let high = r * 0.3 * power;
+                for (v, q) in first.iter().enumerate() {
+                    let w = fall(q.distance(c) / r, hard.max(0.5)) * mask.as_ref().map_or(1.0, |k| 1.0 - k[v].clamp(0.0, 1.0));
+                    let was = (n.pos[v] - *q).dot(up) * sign;
+                    if w > 0.0 && w * high > was {
+                        n.pos[v] += up * (w * high - was) * sign;
+                    }
+                }
+                continue;
+            }
             dab(&mut n, &topo, if shift { Brush::Smooth } else { b }, c, up, r, flip(went, a), power * sign, hard);
         }
         if n.pos.iter().all(|p| p.is_finite()) {
@@ -401,7 +643,7 @@ impl App {
     fn color_dab(&mut self, d: &Disp, m: &Mesh, b: Brush, c: Vec3, r: f32, look: Vec3) {
         let image = self.paint.stroke.as_ref().unwrap().image;
         let ground = self.ground(image);
-        let mats: Vec<bool> = (0..self.scene.materials.len()).map(|k| self.scene.tex_of(k) == Some(image)).collect();
+        let mats: Vec<bool> = (0..self.scene.materials.len()).map(|k| self.ink_of(k) == Some(image)).collect();
         let Some(pic) = self.scene.images.get_mut(image) else { return };
         let (w, h) = (pic.w as i32, pic.h as i32);
         let mut near = vec![];
@@ -447,6 +689,13 @@ impl App {
                 Brush::Airbrush => c.lerp(color, f * power * 0.25),
                 Brush::Smear => c.lerp(drag, f * power),
                 Brush::Blur => c.lerp(around(*i), (f * power * 1.5).min(1.0)),
+                Brush::Clone => {
+                    let Some((from, by)) = &k.copy else { break };
+                    let (x, y) = (*i as i32 % w + by[0], *i as i32 / w + by[1]);
+                    let e = k.dots.entry(*i).or_insert(([0; 4], 0.0));
+                    e.1 = e.1.max(f * power * 2.0).min(1.0);
+                    rgb(from, *i).lerp(rgb(from, (y.rem_euclid(h) * w + x.rem_euclid(w)) as u32), e.1)
+                }
                 Brush::Sharpen => c + (c - around(*i)) * f * power,
                 _ => {
                     // Going over the same spot twice in one stroke does not make it darker.
@@ -468,12 +717,16 @@ impl App {
             .filter(|b| match self.left {
                 LeftTab::Paint => b.on_picture(),
                 LeftTab::Weights => b.on_weights(),
-                _ => !b.on_picture() && !b.on_weights(),
+                LeftTab::Hair => b.on_hair(),
+                LeftTab::Particle => b.on_grains(),
+                _ => !b.on_picture() && !b.on_weights() && !b.on_hair() && !b.on_grains(),
             })
             .collect();
         let title = match self.left {
             LeftTab::Paint => "Paint Tools",
             LeftTab::Weights => "Weight Tools",
+            LeftTab::Hair => "Hair Brushes",
+            LeftTab::Particle => "Particle Brushes",
             _ => "Sculpt Brushes",
         };
         if section(ui, title) {
@@ -523,12 +776,12 @@ impl App {
                         }
                     }
                 });
-                note(ui, "Paint straight onto the model. Gradient: drag from the first to the second color. Fill colors the selected polygons, or everything.");
+                note(ui, "Paint straight onto the model. Gradients: drag from the first to the second color. Paint Line and Paint Lasso color when you let go. Clone: Ctrl-click the place to copy from, then paint. Fill colors the selected polygons, or everything.");
             }
             LeftTab::Weights => {
                 num_row(ui, "Value", &mut p.value, Unit::Pct, 0.0, 1.0);
                 row(ui, "Map", |ui, w| field(ui, w, |ui| ui.add_sized([w, 19.0], egui::TextEdit::singleline(&mut p.map))));
-                let l: Vec<String> = self.scene.mesh().map(|m| m.maps.iter().map(|k| k.name.clone()).collect()).unwrap_or_default();
+                let l: Vec<String> = self.scene.mesh().map(|m| crate::wool::plain_maps(m)).unwrap_or_default();
                 if !l.is_empty() {
                     heading(ui, "Weight Maps");
                 }
@@ -555,6 +808,11 @@ impl App {
                 }
                 note(ui, "Masked parts are left alone by the sculpt brushes. Ctrl paints zero, Shift evens out.");
             }
+            LeftTab::Hair => {
+                self.comb_form(ui, "comb");
+                note(ui, "The brushes move the curves that guide the hair; their roots stay. Shift smooths, Ctrl works the other way round.");
+            }
+            LeftTab::Particle => note(ui, "These brushes move loose points of the mesh. Particles To Mesh makes such points from particles, Particle Paint sets new ones."),
             _ => note(ui, "Drag over the model. Ctrl works the other way round, Shift smooths. [ and ] change the size. More polygons give finer results (D)."),
         }
         ui.add_space(4.0);

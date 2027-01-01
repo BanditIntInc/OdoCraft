@@ -200,6 +200,7 @@ fn grid(l: &[&Mesh], h: f32, pad: f32) -> Result<Grid, String> {
     }
     let pad = pad + h * 2.5;
     let n = ((b - a + pad * 2.0) / h).ceil() + 1.0;
+    // Sizes beyond what numbers can hold give "not a number", which is never below the limit.
     if !n.is_finite() || n.x * n.y * n.z > 9e6 {
         return Err("That is too fine for this shape; use a coarser setting".into());
     }

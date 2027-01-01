@@ -620,7 +620,7 @@ impl App {
             s.world(i.id).to_cols_array().map(f32::to_bits).hash(&mut h);
             match &i.what {
                 What::Mesh(m) => (std::sync::Arc::as_ptr(m) as usize).hash(&mut h),
-                What::Group | What::Joint => {}
+                What::Group | What::Joint | What::Grains(_) => {}
                 w => format!("{w:?}").hash(&mut h),
             }
         }

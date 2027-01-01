@@ -32,6 +32,14 @@ impl App {
             "mergecopy" => sel().any(|i| matches!(i.what, What::Instance(_))),
             "planefit" => mesh.is_some_and(|m| m.sel_count(self.mode) > 0),
             "newmap" => mesh.is_some(),
+            "hair" => self.hair_can(w.split_once(' ').map_or("", |x| x.1)),
+            "grain" => self.grain_can(w.split_once(' ').map_or("", |x| x.1)),
+            "b" => match Brush::ALL.into_iter().find(|b| Some(b.label()) == w.split_once(' ').map(|x| x.1)) {
+                Some(Brush::SketchGuides) => mesh.is_some_and(|m| !m.polys.is_empty()),
+                Some(b) if b.on_hair() => mesh.is_some_and(|m| m.curves.iter().any(crate::hair::is_guide)),
+                Some(b) if b.on_grains() && b != Brush::GrainPaint => mesh.is_some_and(|m| !crate::comb::loose(m).is_empty()),
+                _ => true,
+            },
             _ => true,
         }
     }
@@ -70,6 +78,9 @@ impl App {
                     self.paint.value = 1.0;
                 }
                 self.paint.brush = (!same).then_some(b);
+                if !same && self.item_mode() && (b.on_hair() || b.on_grains()) {
+                    self.mode = Mode::Vert;
+                }
             }
             "weighterase" => {
                 let same = self.kit_on(w);
@@ -84,7 +95,7 @@ impl App {
             }
             "maskon" | "maskflip" | "maskclear" => self.mask_do(k),
             "newmap" => {
-                let l: Vec<String> = self.scene.mesh().map(|m| m.maps.iter().map(|k| k.name.clone()).collect()).unwrap_or_default();
+                let l: Vec<String> = self.scene.mesh().map(|m| crate::wool::plain_maps(m)).unwrap_or_default();
                 let name = (1..).map(|k| if k == 1 { "Weight".to_string() } else { format!("Weight {k}") }).find(|n| !l.contains(n)).unwrap();
                 let new = name.clone();
                 self.edit("New Weight Map", |m, _| {
@@ -553,6 +564,12 @@ fn swap(s: &str, find: &str, with: &str, any_case: bool) -> String {
 }
 
 pub fn about(w: &str) -> &'static str {
+    if let Some(w) = w.strip_prefix("hair ") {
+        return crate::wool::about(w);
+    }
+    if let Some(w) = w.strip_prefix("grain ") {
+        return crate::sand::about(w);
+    }
     match w {
         "fuse" => "Melts the meshes with a role into one body with rounded seams. It follows every change of them",
         "role 0" => "The selected meshes take no part in a fusion any more",

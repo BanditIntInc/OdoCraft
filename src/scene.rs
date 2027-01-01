@@ -116,6 +116,8 @@ pub enum What {
     Joint,
     /// Shows the mesh of another item many times over, at places in this item's own space.
     Replica(u32, #[serde(with = "spots")] Arc<Vec<Mat4>>),
+    /// Something that makes, moves or changes particles.
+    Grains(Box<crate::grains::Grain>),
 }
 
 /// A picture that lies on surfaces. Four bytes per dot, top row first.
@@ -205,6 +207,9 @@ pub struct Item {
     /// This mesh is made of others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fuse: Option<Fuse>,
+    /// Stands on particles: copies of a replicator, or the points of a mesh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<crate::grains::Feed>,
     /// A remark of the person.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
@@ -313,6 +318,9 @@ pub struct Scene {
     /// The camera finished pictures are taken with; none is the first one.
     #[serde(default)]
     pub cam: Option<u32>,
+    /// Where particles are right now; worked out, not saved.
+    #[serde(skip)]
+    pub dust: crate::grains::Dust,
 }
 impl Scene {
     pub fn main_cam(&self) -> Option<u32> {
@@ -333,6 +341,7 @@ impl Scene {
             layers: vec![],
             layered: 0,
             cam: None,
+            dust: Default::default(),
         }
     }
     /// What File > New gives: an empty mesh, a camera and a sun.
@@ -370,6 +379,7 @@ impl Scene {
             along: 0.0,
             role: 0,
             fuse: None,
+            feed: None,
             notes: String::new(),
         });
         id
@@ -496,6 +506,13 @@ impl Scene {
         self.sel.retain(|s| self.items.iter().any(|i| i.id == *s));
         let have: Vec<u32> = self.items.iter().map(|i| i.id).collect();
         self.items.iter_mut().for_each(|i| i.cons.retain(|c| have.contains(&c.to)));
+        for i in &mut self.items {
+            if let What::Grains(g) = &mut i.what {
+                g.of = g.of.filter(|o| have.contains(o));
+                g.sim = g.sim.filter(|o| have.contains(o));
+            }
+            i.feed = i.feed.take().filter(|f| have.contains(&f.from));
+        }
     }
 }
 

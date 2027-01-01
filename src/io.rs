@@ -546,6 +546,15 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                 s.add(&label("Mesh Instance"), What::Instance(*of))
             }
             "groupLocator" | "locator" => s.add(&label("Group"), What::Group),
+            k if crate::grains::Sort::ALL.iter().any(|s| s.word() == k) => {
+                let sort = *crate::grains::Sort::ALL.iter().find(|s| s.word() == k).unwrap();
+                let mut g = crate::grains::Grain::new(sort);
+                crate::wool::take(&mut g.p, &i.num, &i.vec, &i.text);
+                if let Some(t) = i.text.get("expression") {
+                    g.text = t.clone();
+                }
+                s.add(&label(sort.label()), What::Grains(Box::new(g)))
+            }
             "scene" => {
                 let fps = n("fps", 24.0).clamp(1.0, 1000.0);
                 let at = |k: &str, d: f32| (n(k, d / fps) * fps * 1e3).round() / 1e3;
@@ -608,7 +617,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                 }
             }
             "polyRender" => s.cam = i.links.iter().filter(|l| l.0 == "shadeLoc").find_map(|l| to.get(&l.1)).copied(),
-            "mesh" | "camera" | "sunLight" | "pointLight" | "groupLocator" | "locator" | "meshInst" => {
+            k if matches!(k, "mesh" | "camera" | "sunLight" | "pointLight" | "groupLocator" | "locator" | "meshInst") || crate::grains::Sort::ALL.iter().any(|s| s.word() == k) => {
                 let up = i.links.iter().find(|l| l.0 == "parent").and_then(|l| to.get(&l.1)).copied();
                 if let (Some(me), Some(up)) = (to.get(&i.id), up)
                     && !s.is_under(up, *me)
@@ -623,6 +632,20 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             other += 1;
         }
     }
+    // What particle items work on: the links say it, or else the first mesh that fits.
+    for i in &items {
+        let Some(me) = to.get(&i.id).copied() else { continue };
+        let Some(sort) = s.grain(me).map(|g| g.sort) else { continue };
+        let link = |n: &str| i.links.iter().find(|l| l.0 == n).and_then(|l| to.get(&l.1)).copied();
+        let of = link("particleSource").or_else(|| {
+            let mesh = |k: &u32| s.get(*k).is_some_and(|i| i.mesh().is_some());
+            sort.on_mesh().then(|| i.links.iter().filter(|l| l.0 != "parent").filter_map(|l| to.get(&l.1)).copied().find(mesh)).flatten()
+        });
+        let sim = link("particleSim");
+        if let Some(What::Grains(g)) = s.get_mut(me).map(|i| &mut i.what) {
+            (g.of, g.sim) = (of, sim);
+        }
+    }
     // Movement: places, turns and sizes are items of their own that point to what they move.
     let fps = s.time.fps;
     for (of, chan, e) in &moves {
@@ -634,6 +657,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             "scl.X" => 6, "scl.Y" => 7, "scl.Z" => 8,
             "radiance" if i.kind.ends_with("Light") => 10,
             "focalLen" => 10,
+            "rate" if i.kind.ends_with("Emitter") => 10,
             _ => continue,
         };
         let Some(t) = to.get(&core.unwrap_or(i.id)).and_then(|t| s.get_mut(*t)) else { continue };
@@ -707,8 +731,8 @@ fn lxo_material(i: &Rec) -> Material {
 /// were left out, and how many pictures are missing.
 #[allow(clippy::too_many_arguments)]
 fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_tag: &mut HashMap<String, u16>, by_part: &HashMap<String, u16>, mat_of: &HashMap<u32, u16>, to: &HashMap<u32, u32>, dir: Option<&Path>) -> (usize, usize) {
-    const SHADING: [&str; 12] = ["mask", "advancedMaterial", "defaultShader", "renderOutput", "imageMap", "constant", "gradient", "checker", "noise", "cellular", "grid", "dots"];
-    const MORE: [&str; 9] = ["wood", "weave", "ripples", "process", "occlusion", "vmapTexture", "furMaterial", "variationTexture", "shaderFolder"];
+    const SHADING: [&str; 13] = ["mask", "furMaterial", "advancedMaterial", "defaultShader", "renderOutput", "imageMap", "constant", "gradient", "checker", "noise", "cellular", "grid", "dots"];
+    const MORE: [&str; 8] = ["wood", "weave", "ripples", "process", "occlusion", "vmapTexture", "variationTexture", "shaderFolder"];
     let by_id: HashMap<u32, &Rec> = items.iter().map(|i| (i.id, i)).collect();
     let up_of = |i: &Rec| i.links.iter().find(|l| l.0 == "parent").map(|l| (l.1, l.2));
     let (mut lost, mut pale) = (0, 0);
@@ -763,6 +787,7 @@ fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_t
                 }
                 Kind::Group { by, item }
             }
+            "furMaterial" => Kind::Fur(Box::new(crate::wool::read_fur(&i.num, &i.vec, &i.text))),
             "advancedMaterial" => Kind::Material { of: mat_of.get(&i.id).copied(), own: Box::new(lxo_material(i)) },
             "defaultShader" => Kind::Shader(Shader {
                 direct: n("dirMult", 1.0),
@@ -894,7 +919,7 @@ fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_t
         let a = s.add_layer(Kind::Output(shade::Output { gamma: 1.0, ..Default::default() }), RENDER, None);
         s.layer_mut(a).unwrap().effect = "shade.alpha".into();
     }
-    // Polygons whose material has no group show the base material, as in the original.
+    // Polygons whose material has no group show the base material.
     s.layered = s.materials.len();
     (lost, pale)
 }

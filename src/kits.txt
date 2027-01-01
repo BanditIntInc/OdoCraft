@@ -96,16 +96,16 @@ Merge Instance : mergecopy ^Merge Polygons
 Sculpt HUD
 = Tools
 ! Push : b Push ^~Push | Inflate : b Inflate ^~Inflate
-! Fold ^~Carve | Clay : b Clay ^~Clay
+! Fold : b Fold ^~Fold | Clay : b Clay ^~Clay
 ! Smooth : b Smooth ^~Smooth | Smudge : b Smudge ^~Smudge
 ! Carve : b Carve ^~Carve | Scar : b Scar ^~Scar
 ! Flatten : b Flatten ^~Flatten | Tangent Pinch : b Pinch ^~Pinch
-! Emboss ^~Clay | Attenuate ^~Push
+! Emboss : b Emboss ^~Emboss | Attenuate : b Attenuate ^~Attenuate
 ! Spin : b Spin ^~Spin | Move : b Move ^~Move
 = Mask
 Paint : b Mask ^~Mask
-Smooth ^~Mask
-Scale Down ^~Mask
+Smooth : b Smooth Mask ^~Smooth Mask
+Scale Down : b Scale Mask ^~Scale Mask
 -
 Erase : maskerase ^~Mask
 Set Value : b Mask ^~Mask
@@ -132,10 +132,10 @@ Background Constraint =
 
 @ Paint Tools
 ! Airbrush : b Airbrush ^~Airbrush | Paintbrush : b Paintbrush ^~Paintbrush
-! Eraser : b Eraser ^~Eraser | Clone ^*stamp
+! Eraser : b Eraser ^~Eraser | Clone : b Clone ^~Clone
 ! Smudge : b Smudge Paint ^~Smudge Paint | Fill : b Fill ^~Fill
-! Line ^Curve | Lasso ^Sketch
-! Radial Grad... ^~Gradient | Linear Grad... : b Gradient ^~Gradient
+! Line : b Paint Line ^~Paint Line | Lasso : b Paint Lasso ^~Paint Lasso
+! Radial Grad... : b Radial Gradient ^~Radial Gradient | Linear Grad... : b Gradient ^~Gradient
 ! Blur : b Blur ^~Blur | Sharp : b Sharpen ^~Sharpen
 -
 & tips
@@ -149,41 +149,45 @@ Random Ink
 Projection Ink
 
 @ Hair Tools
-! Blow ^Hair Guide | Smooth ^Hair Guide
-! Comb ^Hair Guide | Move ^Hair Guide
-! Curl ^Hair Guide | Separate ^Hair Guide
-! Stretch ^Hair Guide | Root Puff ^Hair Guide
+! Blow : b Blow ^~Blow | Smooth : b Smooth Guides ^~Smooth Guides
+! Comb : b Comb ^~Comb | Move : b Move Guides ^~Move Guides
+! Curl : b Curl ^~Curl | Separate : b Separate ^~Separate
+! Stretch : b Stretch ^~Stretch | Root Puff : b Root Puff ^~Root Puff
 & tips
 Save Brush Preset...
 -
-% Tip Falloff ; 175 %
+& comb
 -
-? Deferred Fur Update
-? Affect Back Facing Polygons
-? Collide with Base Surface
-% Collide offset ; 0 m
+? Deferred Fur Update : hair defer
+? Affect Back Facing Polygons : hair back
+? Collide with Base Surface : hair collide
+& lift2
 = Guides
-Create Guides ^Hair Guide
-Sketch Guides ^Hair Guide
-Edit Guides ^Hair Guide
-Tack Guides ^Hair Guide
-Set Guide Color ^Hair Guide
+Create Guides =
+Sketch Guides : b Sketch Guides ^~Sketch Guides
+Edit Guides =
+Tack Guides =
+& guidecolor
+Set Guide Color : hair color ^Hair Guide
 -
-Assign Set
+Assign Set : hair set
 ? Auto Hide
 -
-Hide Selected Guides
-Hide Unselected Guides
-Unhide Guides
+Hide Selected Guides : hair hide
+Hide Unselected Guides : hair hiderest
+Unhide Guides : hair unhide
 = Fur Image Maps
-Add Fur Vector Texture
-Add Fur Direction Texture
-Add Fur Length Texture
+Add Fur Vector Texture : hair tex furVector
+Add Fur Direction Texture : hair tex furDirection
+Add Fur Length Texture : hair tex furLength
+= Grow Fur
+! Grass : hair fur 0 ^*grass | Short Fur : hair fur 1 ^*fur
+! Long Hairs : hair fur 2 ^*longhair | Feathers : hair fur 3 ^*feather
 
 @ Vertex Map Tools
 ! Paint : b Weight ^~Weight
-! Smooth ^~Weight
-! Scale Down ^~Weight
+! Smooth : b Smooth Weight ^~Smooth Weight
+! Scale Down : b Scale Weight ^~Scale Weight
 -
 ! Erase : weighterase ^~Weight
 ! Set Value : setvalue ^~Weight
@@ -197,24 +201,24 @@ Save Brush Preset...
 ! New Weight Map : newmap ^~Weight
 
 @ Particle Tools
-! Particles To Mesh ^Scatter Clone
-! Particles From Mesh ^Scatter Clone
-! Particles To Curves ^Curve Clone
+! Particles To Mesh : grain tomesh ^Scatter Clone
+! Particles From Mesh : grain frommesh ^Scatter Clone
+! Particles To Curves : grain tocurves ^Curve Clone
 -
-? Particle Auto Update
+? Particle Auto Update : grain auto
 -
-! Smooth ^~Smooth
-! Smudge ^~Smudge
-! Move ^~Move
-! Pinch ^~Pinch
-! Tangent Pinch ^~Pinch
-! Spin ^~Spin
-! Flatten ^~Flatten
+! Smooth : b Smooth Particles ^~Smooth Particles
+! Smudge : b Smudge Particles ^~Smudge Particles
+! Move : b Move Particles ^~Move Particles
+! Pinch : b Pinch Particles ^~Pinch Particles
+! Tangent Pinch : b Tangent Pinch ^~Tangent Pinch
+! Spin : b Spin Particles ^~Spin Particles
+! Flatten : b Flatten Particles ^~Flatten Particles
 -
-! Size ^Uniform Scale
-! Dissolve ^*noise
+! Size : b Size ^~Size
+! Dissolve : b Dissolve ^~Dissolve
 -
-! Particle Paint ^~Airbrush
+! Particle Paint : b Particle Paint ^~Particle Paint
 -
 & tips
 Save Brush Preset...
@@ -226,7 +230,7 @@ Save Brush Preset...
 ! Add Color Texture = New Texture
 ! Add Displacement Texture ^New Texture
 ! Add Mask Texture ^New Texture
-! Add Fur Texture ^New Texture
+! Add Fur Texture : hair tex furVector ^New Texture
 = Commands
 Geometry to Brush
 Relax Mesh = Relax Mesh...
@@ -361,8 +365,8 @@ New Weight Map : newmap ^~Weight
 ! Adjust Weights ^~Weight
 -
 ! Paint : b Weight ^~Weight
-! Smooth ^~Weight
-! Scale Down ^~Weight
+! Smooth : b Smooth Weight ^~Smooth Weight
+! Scale Down : b Scale Weight ^~Scale Weight
 -
 ! Erase : weighterase ^~Weight
 ! Set Value : setvalue ^~Weight
@@ -426,36 +430,43 @@ Hinge
 Slide Hinge
 Spring
 = Forces & Falloffs
-Wind
-Radial
+Wind : grain new force.wind > Linear : grain new force.linear > Drag : grain new force.drag > Turbulence : grain new force.turbulence
+Radial : grain new force.radial > Vortex : grain new force.vortex > Newton : grain new force.newton > Curve : grain new force.curve
 
 @ Particles
 & head
 = Particles
-! Radial Emitter ^*burst
-! Surface Emitter ^*burst
-! Curve Emitter ^*burst
-! Source Emitter ^*burst
+! Radial Emitter : grain new radialEmitter ^*burst
+! Surface Emitter : grain new surfEmitter ^*burst
+! Curve Emitter : grain new curveEmitter ^*burst
+! Source Emitter : grain new sourceEmitter ^*burst
 -
 Particle Operator
 Collector / Emitter
 -
-Flocking
-Dynamic Collider
+Flocking : grain new flockingOp
+Dynamic Collider : grain new dynamicCollider
 Dynamic Fluid
-Terminator
+Terminator : grain new terminator
 = Particle Modifiers
-Generator
-Basic
-Random
-Step
-Sieve
-Expression
-Look At
+Generator : grain new pMod.generator
+Basic : grain new pMod.basic
+Random : grain new pMod.random
+Step : grain new pMod.step
+Sieve : grain new pMod.sieve
+Expression : grain new pMod.expression
+Look At : grain new pMod.lookat
+Snap : grain new pMod.snap
 Audio
+= Show and Convert
+! Add Replicator : grain replicate ^Scatter Clone
+Freeze : grain freeze
+Particles To Mesh : grain tomesh
+Particles To Curves : grain tocurves
+Clear Simulation Cache : grain clear
 = Forces & Falloffs
-Wind
-Radial
+Wind : grain new force.wind > Linear : grain new force.linear > Drag : grain new force.drag > Turbulence : grain new force.turbulence
+Radial : grain new force.radial > Vortex : grain new force.vortex > Newton : grain new force.newton > Curve : grain new force.curve
 
 @ Rename Properties
 & head

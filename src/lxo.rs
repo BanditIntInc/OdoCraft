@@ -1,4 +1,4 @@
-//! Writes LXO scenes: big-endian chunks as the original program reads them, and at the end
+//! Writes LXO scenes: big-endian chunks as the file format asks for, and at the end
 //! one chunk of our own with the whole scene, which other programs step over.
 use crate::anim::Track;
 use crate::mesh::*;
@@ -441,6 +441,19 @@ pub fn more_word(n: &str) -> String {
     .into()
 }
 
+/// Settings by name, the way files have them.
+fn sheet(r: &mut Rec, p: &crate::tools::Params) {
+    use crate::wool::Cell;
+    crate::wool::cells(p, |k, v| {
+        match v {
+            Cell::Num(v) => r.num(k, v),
+            Cell::Whole(v) => r.int(k, v),
+            Cell::Word(v) => r.word(k, &v),
+            Cell::Color(v) => r.color(k, v),
+            Cell::Three(v) => r.vec(k, v),
+        };
+    });
+}
 struct Tree<'a> {
     s: &'a Scene,
     mats: &'a [String],
@@ -462,6 +475,7 @@ impl Tree<'_> {
             Kind::Image { .. } => "imageMap",
             Kind::Constant { .. } => "constant",
             Kind::Gradient { .. } => "gradient",
+            Kind::Fur(_) => "furMaterial",
             Kind::Pattern(p) => {
                 pat = p.pat.words().name.to_lowercase();
                 ["cellular", "checker", "dots", "grid", "noise", "ripples", "weave", "wood"].into_iter().find(|k| *k == pat).unwrap_or("noise")
@@ -512,6 +526,7 @@ impl Tree<'_> {
                 }
             }
             Kind::Constant { value, color } => _ = r.num("value", *value).color("color", *color),
+            Kind::Fur(f) => sheet(r, &f.p),
             Kind::Gradient { input, keys } => {
                 r.text("param", shade::INPUTS[(*input as usize).min(shade::INPUTS.len() - 1)].1);
                 let mut keys = keys.clone();
@@ -622,6 +637,7 @@ pub fn bytes(s: &Scene, folder: Option<&Path>) -> Result<Vec<u8>, String> {
             What::Light(l) => if l.point { "pointLight" } else { "sunLight" },
             What::Instance(_) => "meshInst",
             What::Joint => "locator",
+            What::Grains(g) => g.sort.word(),
             _ => "groupLocator",
         };
         let r = b.add(kind, &i.name);
@@ -642,6 +658,19 @@ pub fn bytes(s: &Scene, folder: Option<&Path>) -> Result<Vec<u8>, String> {
                 r.num("focalLen", c.focal).num("apertureX", c.film[0]).num("apertureY", c.film[1]).on("dof", c.dof).num("focusDist", c.focus);
                 r.num("fStop", c.fstop).word("projType", "persp").num("target", c.focus);
                 own = Some("focalLen");
+            }
+            What::Grains(g) => {
+                sheet(r, &g.p);
+                if !g.text.is_empty() {
+                    r.text("expression", &g.text);
+                }
+                // The names of these two links are our own; other programs do not know them.
+                for (n, o) in [("particleSource", g.of), ("particleSim", g.sim)] {
+                    if let Some(o) = o.and_then(|o| ids.get(&o)) {
+                        r.link(n, *o, 0);
+                    }
+                }
+                own = g.p.has("rate").then_some("rate");
             }
             What::Light(l) => {
                 r.num("radiance", l.power);
