@@ -593,7 +593,7 @@ pub fn save(p: &Path, s: &Scene) -> Result<(), String> {
         let d = p.with_file_name(format!("{} Images", p.file_stem().unwrap_or_default().to_string_lossy()));
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         for (i, k) in s.images.iter().enumerate() {
-            std::fs::write(d.join(file_name(i, &k.name)), crate::io::png_bytes(k.w as usize, k.h as usize, &k.px)?).map_err(|e| e.to_string())?;
+            crate::io::write_safely(&d.join(file_name(i, &k.name)), &crate::io::png_bytes(k.w as usize, k.h as usize, &k.px)?)?;
         }
         folder = Some(d);
     }

@@ -510,6 +510,23 @@ fn files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A failed OBJ export leaves the OBJ that was there before untouched.
+#[test]
+fn obj_failure_keeps_old_file() {
+    let mut s = scene::Scene::start();
+    let id = s.active().unwrap();
+    s.set_mesh(id, cube());
+    let dir = std::env::temp_dir().join(format!("odocraft-test-atomic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("x.obj");
+    std::fs::write(&p, b"old").unwrap();
+    // The material library cannot be replaced by a file while a directory has its name.
+    std::fs::create_dir(dir.join("x.mtl")).unwrap();
+    assert!(io::save_obj(&p, &s).is_err());
+    assert_eq!(std::fs::read(&p).unwrap(), b"old");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Opens every scene that ships with the original, when it is installed.
 #[test]
 fn original_scenes() {

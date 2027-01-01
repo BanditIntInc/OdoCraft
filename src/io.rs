@@ -1091,13 +1091,14 @@ pub fn save_obj(p: &Path, s: &Scene) -> Result<(), String> {
         );
         if let Some(i) = s.tex_of(k).and_then(|t| s.images.get(t)) {
             let file = format!("{}_{}.png", p.file_stem().unwrap_or_default().to_string_lossy(), clean(&m.name));
-            std::fs::write(p.with_file_name(&file), png_bytes(i.w as usize, i.h as usize, &i.px)?).map_err(|e| e.to_string())?;
+            write_safely(&p.with_file_name(&file), &png_bytes(i.w as usize, i.h as usize, &i.px)?)?;
             t.truncate(t.trim_end().len());
             let _ = writeln!(t, "\nmap_Kd {file}\n");
         }
     }
-    std::fs::write(p, o).map_err(|e| e.to_string())?;
-    std::fs::write(lib, t).map_err(|e| e.to_string())
+    // The material library goes first, so a failure there leaves the old OBJ in place.
+    write_safely(&lib, t.as_bytes())?;
+    write_safely(p, o.as_bytes())
 }
 
 /// Solid triangles for 3D printing, in millimetres as printers expect.
@@ -1130,7 +1131,7 @@ pub fn save_stl(p: &Path, s: &Scene) -> Result<(), String> {
         }
     }
     o[80..84].copy_from_slice(&n.to_le_bytes());
-    std::fs::write(p, o).map_err(|e| e.to_string())
+    write_safely(p, &o)
 }
 
 // ---------------------------------------------------------------- pictures
