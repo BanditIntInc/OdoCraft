@@ -78,9 +78,9 @@ fn rows_like_the_picture() {
     }
 }
 
-/// A greyed menu entry runs its command when clicked, as a shelf button does, so the command says what is missing.
+/// Aligning with nothing selected says what is missing, from the shelf and by key.
 #[test]
-fn greyed_entry_says_why() {
+fn aligning_nothing_says_why() {
     let mut p = Play::cube();
     p.app.run(Cmd::SelNone);
     for k in [Kind::RadialAlign, Kind::LinearAlign] {
@@ -88,6 +88,37 @@ fn greyed_entry_says_why() {
         assert!(!p.app.usable(c), "{} should be grey", c.label());
         p.app.act(c);
         assert!(p.app.sess.is_none() && p.app.note.1, "{}: {}", c.label(), p.app.note.0);
+    }
+}
+/// A click on a greyed entry warns, closes the menu and does nothing else.
+#[test]
+fn greyed_entries_only_talk() {
+    let mut p = Play::new();
+    p.high = 1300.0;
+    for n in ["Geometry", "Automatic Retopology..."] {
+        (0..3).for_each(|_| p.step(vec![], NONE));
+        p.press(n);
+    }
+    assert_eq!(p.app.note, ("Automatic Retopology cannot be used with the current selection or scene".to_string(), true));
+    assert!(!eframe::egui::Popup::is_any_open(&p.app.ctx), "the menu stays open");
+    // Nothing was run.
+    assert!(p.app.how.ask.is_none() && p.app.hist.undo.is_empty() && p.app.sess.is_none() && !p.app.dirty);
+    for c in [Cmd::Cut, Cmd::Copy, Cmd::Paste] {
+        p.app.grey(c);
+        assert!(p.app.note.1 && p.app.note.0.starts_with("There is nothing to"), "{}", p.app.note.0);
+    }
+}
+/// The system clipboard is written when something was copied, and only then.
+#[test]
+fn only_a_real_copy_reaches_the_clipboard() {
+    let wrote = |demo: &str, c: Cmd| {
+        let mut a = app(demo);
+        a.run(c);
+        a.ctx.output(|o| o.commands.iter().any(|c| matches!(c, eframe::egui::OutputCommand::CopyText(_))))
+    };
+    for c in [Cmd::Copy, Cmd::Cut] {
+        assert!(!wrote("", c), "{} of nothing", c.label());
+        assert!(wrote("unit=cube,drop", c), "{} of a cube", c.label());
     }
 }
 

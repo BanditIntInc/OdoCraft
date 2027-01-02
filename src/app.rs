@@ -1372,7 +1372,7 @@ impl App {
                 }
             }
             Cmd::Copy | Cmd::Cut => {
-                let Some(m) = self.scene.mesh() else { return };
+                let Some(m) = self.scene.mesh() else { return self.warn("There is nothing to copy") };
                 let mut l = m.sel_p.clone();
                 if self.mode.comp() != Mode::Poly && !items {
                     let f = m.vert_flags(&m.sel_as_verts(self.mode));
