@@ -522,6 +522,27 @@ fn files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The material library is found whatever the indentation or the Unicode spaces before its line.
+#[test]
+fn obj_material_library_is_found_with_any_spacing() {
+    let dir = std::env::temp_dir().join(format!("odocraft-mtl-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.mtl"), "newmtl Red\nKd 1 0 0\n").unwrap();
+    let tri = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    for head in ["mtllib a.mtl", "  mtllib a.mtl", "\u{2003}\u{a0}\u{a0}mtllib a.mtl"] {
+        let (s, _) = io::read_obj(&format!("{head}\n{tri}"), "x", Some(&dir)).unwrap();
+        assert!(s.materials.iter().any(|m| m.name == "Red"), "{head:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+/// A vertex line without three numbers would move every later point, so the file is refused.
+#[test]
+fn obj_refuses_a_vertex_line_that_is_not_three_numbers() {
+    assert!(io::read_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "x", None).is_ok());
+    assert!(io::read_obj("v 1 2\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 2 3 4\n", "x", None).is_err());
+    assert!(io::read_obj("v 0 0 0\nv 1 x 3\nv 0 1 0\nf 1 2 3\n", "x", None).is_err());
+}
+
 #[test]
 fn hostile_picture_sizes_get_a_placeholder() {
     let dir = std::env::temp_dir().join(format!("odocraft-pic-{}", std::process::id()));
