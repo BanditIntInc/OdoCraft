@@ -116,8 +116,16 @@ pub enum What {
     Joint,
     /// Shows the mesh of another item many times over, at places in this item's own space.
     Replica(u32, #[serde(with = "spots")] Arc<Vec<Mat4>>),
+    /// Something that makes, moves or changes particles.
+    Grains(Box<crate::grains::Grain>),
 }
 
+/// Largest picture kept, in bytes of dots: 16384 by 16384 at four bytes each.
+pub const PICTURE_BYTES: usize = 1 << 30;
+/// Bytes of the dots of a picture of this size, or None when it is too large to hold.
+pub fn dot_bytes(w: u32, h: u32) -> Option<usize> {
+    (w as usize).checked_mul(h as usize)?.checked_mul(4).filter(|b| *b <= PICTURE_BYTES)
+}
 /// A picture that lies on surfaces. Four bytes per dot, top row first.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Picture {
@@ -132,6 +140,10 @@ impl Picture {
         let px = [c[0], c[1], c[2], 255].repeat((size * size) as usize);
         Picture { name: name.into(), w: size, h: size, px: px.into() }
     }
+    /// Whether the dots are exactly as many as the size asks for, and not too many.
+    pub fn sized(&self) -> bool {
+        dot_bytes(self.w, self.h) == Some(self.px.len())
+    }
     /// Colour and opacity at a texture position, blended between the dots around it.
     pub fn dot(&self, u: glam::Vec2) -> (Vec3, f32) {
         let (w, h) = (self.w as i32, self.h as i32);
@@ -142,7 +154,7 @@ impl Picture {
         let f = q.floor();
         let t = q - f;
         let c = |x: i32, y: i32| {
-            let i = ((y.rem_euclid(h) * w + x.rem_euclid(w)) * 4) as usize;
+            let i = (y.rem_euclid(h) as usize * self.w as usize + x.rem_euclid(w) as usize) * 4;
             glam::Vec4::new(self.px[i] as f32, self.px[i + 1] as f32, self.px[i + 2] as f32, self.px[i + 3] as f32) / 255.0
         };
         let (x, y) = (f.x as i32, f.y as i32);
@@ -205,6 +217,9 @@ pub struct Item {
     /// This mesh is made of others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fuse: Option<Fuse>,
+    /// Stands on particles: copies of a replicator, or the points of a mesh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<crate::grains::Feed>,
     /// A remark of the person.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
@@ -313,6 +328,9 @@ pub struct Scene {
     /// The camera finished pictures are taken with; none is the first one.
     #[serde(default)]
     pub cam: Option<u32>,
+    /// Where particles are right now; worked out, not saved.
+    #[serde(skip)]
+    pub dust: crate::grains::Dust,
 }
 impl Scene {
     pub fn main_cam(&self) -> Option<u32> {
@@ -333,6 +351,7 @@ impl Scene {
             layers: vec![],
             layered: 0,
             cam: None,
+            dust: Default::default(),
         }
     }
     /// What File > New gives: an empty mesh, a camera and a sun.
@@ -370,6 +389,7 @@ impl Scene {
             along: 0.0,
             role: 0,
             fuse: None,
+            feed: None,
             notes: String::new(),
         });
         id
@@ -496,6 +516,13 @@ impl Scene {
         self.sel.retain(|s| self.items.iter().any(|i| i.id == *s));
         let have: Vec<u32> = self.items.iter().map(|i| i.id).collect();
         self.items.iter_mut().for_each(|i| i.cons.retain(|c| have.contains(&c.to)));
+        for i in &mut self.items {
+            if let What::Grains(g) = &mut i.what {
+                g.of = g.of.filter(|o| have.contains(o));
+                g.sim = g.sim.filter(|o| have.contains(o));
+            }
+            i.feed = i.feed.take().filter(|f| have.contains(&f.from));
+        }
     }
 }
 
@@ -557,7 +584,11 @@ mod dots {
             (1..c.len()).for_each(|i| png.push((x >> (24 - 8 * i)) as u8));
         }
         let (_, _, mut px) = crate::io::read_png(&png).map_err(D::Error::custom)?;
-        px.resize(n, 0);
+        // The sheet is padded to whole rows, so the declared length only ever cuts it short.
+        if n > px.len() {
+            return Err(D::Error::custom("the picture data is damaged"));
+        }
+        px.truncate(n);
         Ok(px.into())
     }
 }
@@ -573,6 +604,15 @@ mod spots {
         Vec::deserialize(d).map(Arc::new)
     }
 }
+/// How many places of a replicator fit the polygon limit when its source has this many polygons.
+pub fn places_kept(places: usize, polys: usize) -> usize {
+    places.min(crate::dup::LIMIT / polys.max(1))
+}
+/// Room for one more weight map of `n` points: the kept maps stay within a fixed number of values, and names are not repeated.
+pub fn room_for_map(maps: &[VMap], name: &str, n: usize) -> bool {
+    const WEIGHT_VALUES: usize = 1 << 26;
+    (maps.len() + 1) * n <= WEIGHT_VALUES && !maps.iter().any(|k| k.name == name)
+}
 /// A mesh repeated at many places. The last result of every list of places is kept until something changes.
 pub fn spread(m: &Arc<Mesh>, at: &Arc<Vec<Mat4>>) -> Arc<Mesh> {
     type Kept = (Arc<Mesh>, Arc<Vec<Mat4>>, Arc<Mesh>);
@@ -584,7 +624,7 @@ pub fn spread(m: &Arc<Mesh>, at: &Arc<Vec<Mat4>>) -> Arc<Mesh> {
     let mut src = (**m).clone();
     src.clear_sel();
     let mut o = Mesh::default();
-    for t in at.iter() {
+    for t in at.iter().take(places_kept(at.len(), m.polys.len())) {
         let mut c = src.clone();
         c.pos.iter_mut().for_each(|p| *p = t.transform_point3(*p));
         if t.determinant() < 0.0 {
@@ -668,7 +708,11 @@ mod mesh_io {
             (p.part, p.tag) = k;
         }
         m.curves = s.curves.into_iter().filter(|c| c.v.len() > 1 && c.v.iter().all(|v| *v < n)).collect();
-        m.maps = s.maps;
+        for k in s.maps {
+            if room_for_map(&m.maps, &k.name, n as usize) {
+                m.maps.push(k);
+            }
+        }
         m.parts = s.names;
         m.maps.iter_mut().for_each(|k| k.val.resize(n as usize, 0.0));
         m.sets = s.sets.into_iter().filter(|c| c.v.iter().all(|v| *v < n) && c.bit < 32).collect();

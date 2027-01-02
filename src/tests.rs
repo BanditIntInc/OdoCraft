@@ -46,6 +46,18 @@ fn run(k: Kind, m: &Mesh, mode: Mode, set: &[(&str, f32)]) -> Mesh {
     evaluate(k, m, &p, &Cx { mode, ..Default::default() }).unwrap()
 }
 
+/// Copies whose turn and size compound past the number range are refused, not placed at infinity.
+#[test]
+fn copies_that_grow_too_far_are_refused() {
+    let mut p = Kind::Clone.defaults();
+    p.set("count", 300.0);
+    p.set("scale", 1.5);
+    match crate::dup::places(Kind::Clone, &cube(), &p, &Cx::default()) {
+        Ok(l) => assert!(l.iter().all(|(r, d)| r.x_axis.is_finite() && r.y_axis.is_finite() && r.z_axis.is_finite() && d.is_finite())),
+        Err(e) => assert!(!e.is_empty()),
+    }
+}
+
 #[test]
 fn default_shapes() {
     let v = |k: Kind| {
@@ -251,7 +263,7 @@ fn copies_and_sweeps() {
     let a = run(Kind::Array, &cube(), Mode::Poly, &[("nx", 3.0), ("ny", 2.0), ("nz", 1.0), ("ox", 2.0), ("oy", 2.0)]);
     closed(&a, "array");
     assert_eq!(a.polys.len(), 36);
-    // Left alone it makes 2 x 1 x 2 copies, like the original.
+    // Left alone it makes 2 x 1 x 2 copies.
     assert_eq!(run(Kind::Array, &cube(), Mode::Poly, &[]).polys.len(), 24);
     let r = run(Kind::RadialArray, &cube(), Mode::Poly, &[("cx", 3.0), ("count", 5.0)]);
     closed(&r, "radial array");
@@ -510,21 +522,154 @@ fn files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Opens every scene that ships with the original, when it is installed.
+/// The material library is found whatever the indentation or the Unicode spaces before its line.
 #[test]
-fn original_scenes() {
-    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
+fn obj_material_library_is_found_with_any_spacing() {
+    let dir = std::env::temp_dir().join(format!("odocraft-mtl-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.mtl"), "newmtl Red\nKd 1 0 0\n").unwrap();
+    let tri = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    for head in ["mtllib a.mtl", "  mtllib a.mtl", "\u{2003}\u{a0}\u{a0}mtllib a.mtl"] {
+        let (s, _) = io::read_obj(&format!("{head}\n{tri}"), "x", Some(&dir)).unwrap();
+        assert!(s.materials.iter().any(|m| m.name == "Red"), "{head:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+/// A vertex line without three numbers would move every later point, so the file is refused.
+#[test]
+fn obj_refuses_a_vertex_line_that_is_not_three_numbers() {
+    assert!(io::read_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "x", None).is_ok());
+    assert!(io::read_obj("v 1 2\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 2 3 4\n", "x", None).is_err());
+    assert!(io::read_obj("v 0 0 0\nv 1 x 3\nv 0 1 0\nf 1 2 3\n", "x", None).is_err());
+}
+
+#[test]
+fn hostile_picture_sizes_get_a_placeholder() {
+    let dir = std::env::temp_dir().join(format!("odocraft-pic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = scene::Scene::start();
+    for size in [32768, 65535] {
+        s.images = vec![scene::Picture { name: "Huge".into(), w: size, h: size, px: std::sync::Arc::new(vec![]) }];
+        let p = dir.join("huge.mcraft");
+        io::save_scene(&p, &s).unwrap();
+        let (r, _) = io::open(&p).unwrap();
+        assert_eq!((r.images[0].w, r.images[0].h, r.images[0].px.len()), (1, 1, 4));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Large textures are ordinary work, not damage.
+#[test]
+fn large_textures_have_room() {
+    for (w, h) in [(8192, 8192), (16384, 8192), (16384, 16384)] {
+        assert!(scene::dot_bytes(w, h).is_some(), "{w} x {h}");
+    }
+    for (w, h) in [(32768, 32768), (65535, 65535), (u32::MAX, u32::MAX)] {
+        assert!(scene::dot_bytes(w, h).is_none(), "{w} x {h}");
+    }
+}
+
+#[test]
+fn hostile_picture_length_is_refused() {
+    let dir = std::env::temp_dir().join(format!("odocraft-pic2-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = scene::Scene::start();
+    s.images = vec![scene::Picture::plain("Dot", 1, [255, 0, 0])];
+    let p = dir.join("long.mcraft");
+    io::save_scene(&p, &s).unwrap();
+    let mut t: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    t["scene"]["images"][0]["px"][0] = serde_json::json!(usize::MAX);
+    std::fs::write(&p, t.to_string()).unwrap();
+    assert!(io::open(&p).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// CRC-32 as PNG chunks use it.
+fn png_crc(d: &[u8]) -> u32 {
+    let mut c = !0u32;
+    for b in d {
+        c ^= *b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+        }
+    }
+    !c
+}
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut o = (data.len() as u32).to_be_bytes().to_vec();
+    o.extend_from_slice(kind);
+    o.extend_from_slice(data);
+    let crc = png_crc(&o[4..]);
+    o.extend_from_slice(&crc.to_be_bytes());
+    o
+}
+
+#[test]
+fn huge_png_header_is_refused_before_decoding() {
+    let mut head = vec![];
+    head.extend_from_slice(&(1u32 << 20).to_be_bytes());
+    head.extend_from_slice(&(1u32 << 20).to_be_bytes());
+    head.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend(png_chunk(b"IHDR", &head));
+    png.extend(png_chunk(b"IDAT", &[]));
+    png.extend(png_chunk(b"IEND", &[]));
+    assert_eq!(io::read_png(&png).unwrap_err(), "The picture is too large");
+}
+
+#[test]
+fn replicas_are_trimmed_to_the_polygon_limit() {
+    let mut s = scene::Scene::start();
+    let id = s.active().unwrap();
+    let c = cube();
+    let polys = c.polys.len();
+    s.set_mesh(id, c);
+    let r = s.add("Copies", scene::What::Replica(id, std::sync::Arc::new(vec![glam::Mat4::IDENTITY; 1_000_000])));
+    let s = io::sound(s);
+    let kept = match &s.get(r).unwrap().what {
+        scene::What::Replica(_, at) => at.len(),
+        _ => panic!("not a replicator"),
+    };
+    assert_eq!(kept, crate::dup::LIMIT / polys);
+}
+
+#[test]
+fn weight_maps_are_bounded() {
+    let mut maps: Vec<VMap> = vec![];
+    for i in 0..100 {
+        let name = format!("W{i}");
+        if scene::room_for_map(&maps, &name, 1 << 20) {
+            maps.push(VMap { name, val: vec![] });
+        }
+    }
+    // With a million points only 64 maps fit.
+    assert_eq!(maps.len(), 64);
+    assert!(!scene::room_for_map(&maps, "W0", 1), "names are not repeated");
+}
+
+/// Every file with one of these endings in the folder that `ODOCRAFT_SAMPLES` names and the folders in it.
+/// Nothing when it is not set; the tests that need sample scenes then have nothing to check.
+pub fn samples(ends: &[&str]) -> Vec<std::path::PathBuf> {
+    let Some(root) = std::env::var_os("ODOCRAFT_SAMPLES") else { return vec![] };
+    let root = std::path::PathBuf::from(root);
+    assert!(root.is_dir(), "ODOCRAFT_SAMPLES is no folder: {}", root.display());
+    let (mut todo, mut out) = (vec![root], vec![]);
+    while let Some(d) = todo.pop() {
+        for p in std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()) {
             if p.is_dir() {
-                walk(&p, out)
-            } else if p.extension().is_some_and(|x| x == "lxo" || x == "lxl") {
+                todo.push(p)
+            } else if p.extension().is_some_and(|x| ends.contains(&x.to_string_lossy().to_lowercase().as_str())) {
                 out.push(p)
             }
         }
     }
-    let mut l = vec![];
-    walk(std::path::Path::new("C:/Program Files/Modo17.0v6/modo"), &mut l);
+    out
+}
+
+/// Opens every sample scene.
+#[test]
+fn sample_scenes() {
+    let l = samples(&["lxo", "lxl"]);
     let mut n = 0;
     for p in &l {
         let (s, note) = io::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));

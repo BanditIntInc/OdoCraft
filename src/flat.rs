@@ -58,7 +58,7 @@ pub fn corners(m: &Mesh, mode: Mode) -> Vec<(usize, u32)> {
     let mut out = vec![];
     for (i, q) in m.polys.iter().enumerate().filter(|q| !q.1.hidden) {
         for (v, _) in &q.uv {
-            if none || if mode.comp() == Mode::Poly { p[i] } else { f[*v as usize] } {
+            if none || if mode.comp() == Mode::Poly { p[i] } else { f.get(*v as usize).copied().unwrap_or(false) } {
                 out.push((i, *v));
             }
         }

@@ -14,6 +14,8 @@ It is written from scratch in Rust. So far it has only been tried on Windows.
 - **Deforming and duplicating:** tools with falloffs, mirror, arrays, instances and replicators
 - **Shading:** a shader tree with materials, pictures, patterns and gradients
 - **Rendering:** a path-traced preview that updates while you work
+- **Hair:** fur on surfaces, guide curves and brushes to comb, curl and stretch them
+- **Particles:** emitters, forces, flocking, colliders and modifiers, shown as objects through replicators
 - **UV maps and painting:** unwrapping, packing, sculpting, texture painting and weight maps
 - **Animation:** key frames, links between items, and bones
 - **Scripting:** small [Rhai](https://rhai.rs) programs that drive the modeller
@@ -76,13 +78,16 @@ print(`${count_polygons()} polygons`);
 ```
 
 ## What does not work yet
-Entries shown in grey are either not built yet, among them hair, dynamics, particles and several palettes, or cannot be used with the current selection or scene.
+Entries shown in grey either cannot be used with the current selection or scene, or are not built yet, among them rigid and soft bodies, fluids, audio, image inks and several palettes.
+Particles show up in finished pictures only through a replicator.
 
 ## Tests
 ```
 cargo test
 ```
-Tests that need sample scenes from another program are skipped when those are not installed.
+Tests that need sample scenes look for LXO files in the folder named by the environment variable `ODOCRAFT_SAMPLES`;
+without it they have nothing to check.
+A test run may use at most 4 GB of memory; beyond that it ends with an error instead of slowing down the computer.
 
 ## Contributing
 Bug reports and pull requests are welcome. Most source files in `src/` start with a short note on what they do;

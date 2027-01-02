@@ -32,6 +32,7 @@ const SCENES: &[&str] = &[
     "unit=sphere,drop,mode=p,poly=60,poly=64",
     "unit=sphere,drop,mode=v,vert=40,vert=44",
     "unit=sphere,drop,mode=e,edge=100",
+    "unit=sphere,drop,tool=GuideMake,way=2,mix=0.8,drop",
     "unit=cube,drop,run=Subdivide Faceted,mode=p,poly=0,poly=1",
     "unit=cube,drop,run=Subdivide Faceted,mode=e,run=Sharp",
     "unit=cube,drop,mode=p,poly=0,run=Delete,mode=e,edge=0",
@@ -111,6 +112,8 @@ fn press(c: Cmd, scenes: impl Iterator<Item = &'static str>) -> (usize, String) 
         let what = format!("{} after \"{s}\"", c.label());
         let before = print_of(&a);
         a.note = Default::default();
+        // Shown when a test fails or ends early: what it was busy with.
+        eprintln!("{what}");
         a.press(c);
         if let Some(k) = a.sess.as_ref().map(|s| s.kind) {
             // Give the tool something to work with, then change its settings.
@@ -265,7 +268,7 @@ fn shelves_and_tabs_by_mouse() {
 
 #[test]
 fn sculpting() {
-    for b in Brush::ALL.into_iter().filter(|b| !b.on_picture()) {
+    for b in Brush::ALL.into_iter().filter(|b| !b.on_picture() && !b.on_hair() && !b.on_grains()) {
         let mut p = Play::new();
         p.app.demo("unit=sphere,drop,run=Subdivide SDS,shelf=Paint");
         p.app.fit(None);
@@ -278,17 +281,34 @@ fn sculpting() {
             p.stroke(Vec3::new(0.2, 0.1, 0.45), Vec3::new(0.2, 0.1, 0.45));
             p.app.paint.brush = Some(b);
         };
-        if matches!(b, Brush::Smooth | Brush::Flatten) {
+        if matches!(b, Brush::Smooth | Brush::Flatten | Brush::Attenuate) {
             bumpy(&mut p);
         }
+        // Evening out and scaling need something painted first.
+        let base = match b {
+            Brush::SmoothMask | Brush::ScaleMask => Some(Brush::Mask),
+            Brush::SmoothWeight | Brush::ScaleWeight => Some(Brush::Weight),
+            _ => None,
+        };
+        if let Some(k) = base {
+            p.app.paint.brush = Some(k);
+            p.stroke(Vec3::new(0.0, 0.1, 0.49), Vec3::new(0.3, 0.1, 0.4));
+            p.app.paint.brush = Some(b);
+        }
+        let sum = |m: &crate::mesh::Mesh| m.maps.iter().flat_map(|k| &k.val).sum::<f32>();
+        let was = sum(p.mesh());
         let old = p.mesh().clone();
         let steps = p.app.hist.undo.len();
         p.stroke(Vec3::new(0.0, 0.1, 0.49), Vec3::new(0.3, 0.1, 0.4));
         let now = p.mesh().clone();
         if b.on_weights() {
-            let name = if b == Brush::Mask { crate::paint::MASK } else { "Weight" };
+            let name = if b.on_mask() { crate::paint::MASK } else { "Weight" };
             let k = now.map(name).unwrap_or_else(|| panic!("{b:?}: no map"));
-            assert!(k.val.iter().any(|v| *v > 0.2) && k.val.iter().any(|v| *v == 0.0), "{b:?}");
+            assert!(k.val.iter().any(|v| *v > 0.1) && k.val.iter().any(|v| *v == 0.0), "{b:?}");
+            match b {
+                Brush::ScaleMask | Brush::ScaleWeight => assert!(sum(&now) < was * 0.95, "{b:?}"),
+                _ => assert!(sum(&now) != was, "{b:?}"),
+            }
         } else {
             let far = old.pos.iter().zip(&now.pos).map(|(a, b)| a.distance(*b)).fold(0.0, f32::max);
             assert!(far > 1e-4 && far < 0.5, "{b:?} moved points by {far}");
@@ -320,7 +340,20 @@ fn painting() {
         }
         p.app.paint.brush = Some(b);
         let old = p.app.scene.images.first().cloned();
-        p.stroke(a, c);
+        if b == Brush::Clone {
+            // Without a place to copy from it only says what is missing.
+            let steps = p.app.hist.undo.len();
+            p.stroke(a, c);
+            assert!(p.app.note.1 && p.app.hist.undo.len() == steps && p.app.scene.images[0].px == old.as_ref().unwrap().px);
+            let at = p.at(Vec3::new(-0.1, 0.25, 0.5));
+            p.click(at, ctrl());
+        }
+        if b == Brush::Lasso {
+            let l = [a, Vec3::new(0.0, 0.3, 0.5), c, Vec3::new(0.0, -0.2, 0.5)].map(|q| p.at(q));
+            p.path(&l, eframe::egui::PointerButton::Primary, Modifiers::NONE);
+        } else {
+            p.stroke(a, c);
+        }
         let i = &p.app.scene.images[0];
         let n = match &old {
             Some(o) => o.px.chunks(4).zip(i.px.chunks(4)).filter(|(a, b)| a != b).count(),
@@ -410,6 +443,26 @@ fn links_between_items() {
     }
 }
 
+/// A parent scaled to zero has no inverse, so a item linked to it must not get broken numbers.
+#[test]
+fn a_flat_parent_does_not_break_links() {
+    let mut s = Scene::start();
+    let g = s.add("Squashed", What::Group);
+    let c = s.add("Follower", What::Group);
+    let t = s.add("Leader", What::Group);
+    s.get_mut(c).unwrap().parent = Some(g);
+    s.get_mut(g).unwrap().scl = Vec3::new(0.0, 1.0, 1.0);
+    s.get_mut(t).unwrap().pos = Vec3::new(3.0, 0.0, 0.0);
+    s.link(c, t, crate::anim::LinkKind::Position);
+    s.go_to(0.0);
+    assert!(s.items.iter().all(|i| i.pos.is_finite() && i.rot.is_finite() && i.scl.is_finite()));
+    let f = std::env::temp_dir().join(format!("odocraft_flat_{}.{}", std::process::id(), crate::io::EXT));
+    crate::io::save_scene(&f, &s).unwrap();
+    let (b, _) = crate::io::open(&f).unwrap();
+    std::fs::remove_file(&f).unwrap();
+    assert_eq!(b.items.len(), s.items.len());
+}
+
 #[test]
 fn instances_follow() {
     let mut a = fresh("unit=cube,drop,mode=i,one=0,run=Instance");
@@ -443,6 +496,21 @@ fn scripts() {
         assert!(a.script.out.iter().any(|o| o.1), "{bad} should be refused");
         assert_eq!(a.scene.mesh().unwrap().polys.len(), 6, "{bad} leaves the scene alone");
     }
+}
+
+/// A colour that a script computes as not-a-number is not put into the material.
+#[test]
+fn a_script_cannot_put_a_broken_colour_in_the_scene() {
+    let mut a = fresh("unit=cube,drop");
+    a.script.text = "material(\"Base Material\", 0.0/0.0, 0, 0);".into();
+    a.run_script();
+    assert!(a.script.out.iter().all(|o| !o.1), "{:?}", a.script.out);
+    assert!(a.scene.materials.iter().all(|m| m.diff_col.iter().all(|c| c.is_finite())));
+    let f = std::env::temp_dir().join(format!("odocraft_colour_{}.{}", std::process::id(), crate::io::EXT));
+    crate::io::save_scene(&f, &a.scene).unwrap();
+    let back = crate::io::open(&f);
+    std::fs::remove_file(&f).unwrap();
+    assert!(back.is_ok());
 }
 
 #[test]

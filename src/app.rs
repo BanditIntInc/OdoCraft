@@ -489,6 +489,7 @@ pub struct App {
     #[cfg_attr(not(test), allow(dead_code))]
     pub view_at: eframe::egui::Rect,
     pub paint: crate::paint::Paint,
+    pub comb: crate::comb::Comb,
     pub flat: crate::flat::Flat,
     pub script: crate::script::Script,
     pub live: Option<crate::shelf::Live>,
@@ -598,6 +599,7 @@ impl App {
             preview: false,
             tris: 0,
             paint: Default::default(),
+            comb: Default::default(),
             flat: Default::default(),
             script: Default::default(),
             live: None,
@@ -1186,7 +1188,7 @@ impl App {
         self.scene.join_layers(&o, bm as usize, bi, &to);
     }
     fn save_to(&mut self, p: PathBuf) -> bool {
-        // A file of the original may hold things this program does not know, so it stays as it was beside the new one.
+        // A file of another program may hold things this program does not know, so it stays as it was beside the new one.
         let mut kept = String::new();
         if io::foreign(&p) {
             let stem = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
@@ -1899,6 +1901,25 @@ impl App {
                     }
                 }
                 "names" => self.names = true,
+                // A word of the toolboxes; spaces are written as underscores.
+                "kit" => _ = self.kit_do(&v.replace('_', " ")),
+                // A setting of the chosen fur layer or particle item.
+                "set" => {
+                    let (n, x) = v.split_once(':').unwrap_or((v, "1"));
+                    let x = x.parse().unwrap_or(1.0);
+                    let layer = self.picked.last().copied();
+                    if let Some(crate::shade::Kind::Fur(f)) = layer.and_then(|l| self.scene.layer_mut(l)).map(|l| &mut l.kind) {
+                        f.p.set(n, x);
+                    } else if let Some(What::Grains(g)) = self.scene.sel.last().copied().and_then(|i| self.scene.get_mut(i)).map(|i| &mut i.what) {
+                        g.p.set(n, x);
+                    }
+                }
+                "at" => {
+                    let c: Vec<f32> = v.split(':').filter_map(|x| x.parse().ok()).collect();
+                    if let (Some(i), &[x, y, z]) = (self.scene.sel.last().copied().and_then(|i| self.scene.get_mut(i)), &c[..]) {
+                        i.pos = Vec3::new(x, y, z);
+                    }
+                }
                 "menu" => self.open_menu = v.into(),
                 "about" => self.show_about = true,
                 "zoom" => self.ctx.set_zoom_factor(num.clamp(0.5, 3.0)),

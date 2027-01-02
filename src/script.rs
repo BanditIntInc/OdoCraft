@@ -159,7 +159,8 @@ impl App {
         e.register_fn("material", move |n: &str, r: Dynamic, g: Dynamic, b: Dynamic| {
             let mut a = a.borrow_mut();
             a.set_material(n);
-            if let (Some(k), [Some(r), Some(g), Some(b)]) = (a.mat_now(), [r, g, b].map(|d| num(&d))) {
+            // A colour that is not a finite number is left out, as a word would be.
+            if let (Some(k), [Some(r), Some(g), Some(b)]) = (a.mat_now(), [r, g, b].map(|d| num(&d).filter(|v| v.is_finite()))) {
                 a.scene.materials[k].diff_col = [r, g, b];
             }
         });

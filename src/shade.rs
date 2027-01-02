@@ -16,7 +16,7 @@ const FIRST: u32 = 10;
 pub const BLENDS: [&str; 15] = [
     "Normal", "Add", "Subtract", "Difference", "Normal Multiply", "Divide", "Multiply", "Screen", "Overlay", "Soft Light", "Hard Light", "Darken", "Lighten", "Color Dodge", "Color Burn",
 ];
-/// The words the original's files use for the same list.
+/// The words LXO files use for the same list.
 pub const BLEND_WORDS: [&str; 15] = [
     "normal", "add", "subtract", "difference", "normalmult", "divide", "multiply", "screen", "overlay", "softlight", "hardlight", "darken", "lighten", "colordodge", "colorburn",
 ];
@@ -168,6 +168,8 @@ pub enum Kind {
     Constant { value: f32, color: [f32; 3] },
     Gradient { input: u8, keys: Vec<Key> },
     Pattern(Pattern),
+    /// Hair grows from the polygons this layer reaches.
+    Fur(Box<crate::hair::Fur>),
 }
 
 pub const PROJECTIONS: [&str; 6] = ["Solid", "Planar", "Cylindrical", "Spherical", "Cubic", "UV Map"];
@@ -259,10 +261,15 @@ pub const S_FENV: usize = 54;
 pub const S_FBEG: usize = 55;
 pub const S_FEND: usize = 56;
 pub const S_FDEN: usize = 57;
-pub const N: usize = 58;
+/// How long and how close hairs grow, and the way they lie, in directions of the texture.
+pub const FL: usize = 58;
+pub const FD: usize = 59;
+pub const FT: usize = 60;
+pub const FV: usize = 63;
+pub const N: usize = 66;
 
 /// (word in files, shown name, place in the list, how many numbers, group in the menu)
-pub const EFFECTS: [(&str, &str, usize, usize, u8); 26] = [
+pub const EFFECTS: [(&str, &str, usize, usize, u8); 30] = [
     ("diffAmount", "Diffuse Amount", DA, 1, 0),
     ("diffColor", "Diffuse Color", DC, 3, 0),
     ("diffRough", "Diffuse Roughness", DR, 1, 0),
@@ -283,6 +290,10 @@ pub const EFFECTS: [(&str, &str, usize, usize, u8); 26] = [
     ("bump", "Bump", BU, 1, 1),
     ("normal", "Normal", NO, 3, 1),
     ("stencil", "Stencil", ST, 1, 1),
+    ("furLength", "Fur Length", FL, 1, 1),
+    ("furDensity", "Fur Density", FD, 1, 1),
+    ("furDirection", "Fur Direction", FT, 3, 1),
+    ("furVector", "Fur Vector", FV, 3, 1),
     ("driverA", "Driver A", DV, 1, 2),
     ("driverB", "Driver B", DV + 1, 1, 2),
     ("driverC", "Driver C", DV + 2, 1, 2),
@@ -367,7 +378,7 @@ impl Scene {
             Kind::Shader(_) => ("fullShade", 0),
             Kind::Output(_) => ("shade.color", 0),
             Kind::Env => ("envColor", 0),
-            Kind::Group { .. } | Kind::Material { .. } => ("", 0),
+            Kind::Group { .. } | Kind::Material { .. } | Kind::Fur(_) => ("", 0),
             _ if self.layer_under(up, ENV) => ("envColor", 3),
             Kind::Image { .. } => ("diffColor", 5),
             _ => ("diffColor", 0),
@@ -383,7 +394,7 @@ impl Scene {
         self.layers.iter().find(|l| matches!(l.kind, Kind::Group { by: By::Material(m), .. } if m as usize == k) && l.up != LIBRARY).map(|l| l.id)
     }
     /// Highest layer below the shaders and outputs, where new groups go.
-    fn below_shader(&self) -> Option<u32> {
+    pub fn below_shader(&self) -> Option<u32> {
         let l: Vec<&Layer> = self.kids(RENDER).collect();
         let n = l.iter().position(|l| matches!(l.kind, Kind::Shader(_) | Kind::Output(_))).unwrap_or(l.len());
         n.checked_sub(1).map(|n| l[n].id)
@@ -542,6 +553,7 @@ impl Scene {
             Kind::Constant { .. } => word("Constant"),
             Kind::Gradient { .. } => word("Gradient"),
             Kind::Pattern(p) => word(p.pat.words().name),
+            Kind::Fur(_) => "Fur Material".into(),
         }
     }
     /// The material a layer belongs to.
@@ -646,6 +658,7 @@ impl Default for Surf {
         s.material(&Material::default());
         s.shader(&Shader::default());
         s.0[NO..NO + 3].copy_from_slice(&[0.5, 0.5, 1.0]);
+        s.0[FL..N].copy_from_slice(&[1.0, 1.0, 0.5, 0.5, 1.0, 0.5, 0.5, 1.0]);
         s
     }
 }
@@ -736,7 +749,7 @@ impl Tex {
         let p = &l.place;
         let size = Vec3::from_array(p.size.to_array().map(|x| if x.abs() < 1e-6 { 1e-6 } else { x }));
         let to = Mat4::from_scale_rotation_translation(size, crate::tools::euler(p.rot), p.pos).inverse();
-        Tex { kind: l.kind.clone(), to, place: p.clone(), turn: Vec2::from_angle(-p.turn.to_radians()), opacity: l.opacity, invert: l.invert, raw: l.effect == "normal" }
+        Tex { kind: l.kind.clone(), to, place: p.clone(), turn: Vec2::from_angle(-p.turn.to_radians()), opacity: l.opacity, invert: l.invert, raw: matches!(l.effect.as_str(), "normal" | "furDirection" | "furVector") }
     }
     /// Uses only the texture map, so it can be drawn as a picture.
     fn flat(&self) -> bool {
@@ -863,7 +876,7 @@ fn chance(p: glam::IVec3, k: u32) -> f32 {
     (h >> 8) as f32 / 16_777_216.0
 }
 /// Smooth random hills between -1 and 1.
-fn hills(p: Vec3) -> f32 {
+pub fn hills(p: Vec3) -> f32 {
     let f = p.floor();
     let (i, t) = (f.as_ivec3(), p - f);
     let w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
@@ -1119,6 +1132,8 @@ pub struct Recipe {
     pub holes: bool,
     pub bump: bool,
     pub normal: bool,
+    /// Textures change the length, density, direction or course of hairs.
+    pub fur: [bool; 4],
 }
 impl Recipe {
     pub fn fixed(&self) -> bool {
@@ -1185,22 +1200,35 @@ pub struct Book<'a> {
     s: &'a Scene,
     pub recipes: Vec<Recipe>,
     found: HashMap<(u32, u16, u16, u32), u16>,
+    furry: HashMap<(u32, u16, u16, u32), Option<u32>>,
     uses: (bool, bool, bool),
 }
 impl<'a> Book<'a> {
     pub fn new(s: &'a Scene) -> Book<'a> {
         let has = |f: fn(&By) -> bool| s.layers.iter().any(|l| matches!(&l.kind, Kind::Group { by, .. } if f(by)));
         let items = s.layers.iter().any(|l| matches!(l.kind, Kind::Group { item: Some(_), .. }));
-        Book { s, recipes: vec![], found: HashMap::new(), uses: (items, has(|b| matches!(b, By::Part(_))), has(|b| matches!(b, By::Set(_)))) }
+        Book { s, recipes: vec![], found: HashMap::new(), furry: HashMap::new(), uses: (items, has(|b| matches!(b, By::Part(_))), has(|b| matches!(b, By::Set(_)))) }
+    }
+    fn key(&self, item: u32, q: &crate::mesh::Poly) -> (u32, u16, u16, u32) {
+        // Selection sets are numbered per mesh, so they only match within one item.
+        (if self.uses.0 || self.uses.2 { item } else { 0 }, q.mat, if self.uses.1 { q.part } else { 0 }, if self.uses.2 { q.tag } else { 0 })
+    }
+    /// The uppermost fur layer that reaches a polygon.
+    pub fn fur(&mut self, item: u32, m: &Mesh, p: usize) -> Option<u32> {
+        let key = self.key(item, &m.polys[p]);
+        if let Some(r) = self.furry.get(&key) {
+            return *r;
+        }
+        let r = fur_of(self.s, RENDER, &who(item, m, p), 0);
+        self.furry.insert(key, r);
+        r
     }
     pub fn find(&mut self, item: u32, m: &Mesh, p: usize) -> u16 {
-        let q = &m.polys[p];
-        // Selection sets are numbered per mesh, so they only match within one item.
-        let key = (if self.uses.0 || self.uses.2 { item } else { 0 }, q.mat, if self.uses.1 { q.part } else { 0 }, if self.uses.2 { q.tag } else { 0 });
+        let key = self.key(item, &m.polys[p]);
         if let Some(r) = self.found.get(&key) {
             return *r;
         }
-        let who = Who { item, mat: q.mat, part: q.part, sets: m.sets.iter().filter(|s| s.mode == 2 && q.tag >> s.bit & 1 == 1).map(|s| s.name.as_str()).collect() };
+        let who = who(item, m, p);
         self.recipes.push(recipe(self.s, &who));
         self.found.insert(key, self.recipes.len() as u16 - 1);
         self.recipes.len() as u16 - 1
@@ -1211,6 +1239,30 @@ struct Who<'a> {
     mat: u16,
     part: u16,
     sets: Vec<&'a str>,
+}
+fn who(item: u32, m: &Mesh, p: usize) -> Who<'_> {
+    let q = &m.polys[p];
+    Who { item, mat: q.mat, part: q.part, sets: m.sets.iter().filter(|s| s.mode == 2 && q.tag >> s.bit & 1 == 1).map(|s| s.name.as_str()).collect() }
+}
+/// Does a group reach this polygon?
+fn fits(s: &Scene, by: &By, item: &Option<u32>, who: &Who) -> bool {
+    item.is_none_or(|i| s.is_under(who.item, i))
+        && match by {
+            By::All => true,
+            By::Material(k) => *k == who.mat,
+            By::Part(k) => *k == who.part,
+            By::Set(n) => who.sets.contains(&n.as_str()),
+        }
+}
+fn fur_of(s: &Scene, up: u32, who: &Who, deep: u32) -> Option<u32> {
+    if deep > 32 {
+        return None;
+    }
+    s.kids(up).rev().filter(|l| l.on).find_map(|l| match &l.kind {
+        Kind::Fur(_) => Some(l.id),
+        Kind::Group { by, item } if fits(s, by, item, who) != l.invert => fur_of(s, l.id, who, deep + 1),
+        _ => None,
+    })
 }
 fn recipe(s: &Scene, who: &Who) -> Recipe {
     let (ops, _) = level(s, RENDER, who, 0);
@@ -1245,6 +1297,8 @@ fn finish(ops: Vec<Op>) -> Recipe {
     r.holes = r.base.0[DI] > 0.0 || to.contains(&DI) || to.contains(&ST) || wild;
     r.bump = to.contains(&BU);
     r.normal = to.contains(&NO);
+    // Materials and shaders never touch these, so only textures count, in groups too.
+    r.fur = [FL, FD, FT, FV].map(|k| to.contains(&k));
     r.ops = l;
     r
 }
@@ -1276,14 +1330,7 @@ fn level(s: &Scene, up: u32, who: &Who, deep: u32) -> (Vec<Op>, Vec<Tex>) {
         let whole = |s: Surf, from: usize, len: usize| Op::Put { src: Src::Whole(Box::new(s)), from, len, t: l.opacity, blend: l.blend, masks: vec![] };
         match &l.kind {
             Kind::Group { by, item } => {
-                let fits = item.is_none_or(|i| s.is_under(who.item, i))
-                    && match by {
-                        By::All => true,
-                        By::Material(k) => *k == who.mat,
-                        By::Part(k) => *k == who.part,
-                        By::Set(n) => who.sets.contains(&n.as_str()),
-                    };
-                if fits == l.invert {
+                if fits(s, by, item, who) == l.invert {
                     continue;
                 }
                 let (inner, masks) = level(s, l.id, who, deep + 1);
@@ -1299,9 +1346,9 @@ fn level(s: &Scene, up: u32, who: &Who, deep: u32) -> (Vec<Op>, Vec<Tex>) {
             Kind::Shader(x) => {
                 let mut v = Surf::default();
                 v.shader(x);
-                ops.push(Op::Put { src: Src::Whole(Box::new(v)), from: SH, len: N - SH, t: l.opacity, blend: 0, masks: vec![] });
+                ops.push(Op::Put { src: Src::Whole(Box::new(v)), from: SH, len: FL - SH, t: l.opacity, blend: 0, masks: vec![] });
             }
-            Kind::Output(_) | Kind::Env => continue,
+            Kind::Output(_) | Kind::Env | Kind::Fur(_) => continue,
             _ => {
                 let to = if l.effect == "envColor" { Some((DC, 3)) } else { effect };
                 let Some((from, len)) = to.filter(|_| (up == ENV || s.layer_under(up, ENV)) == (l.effect == "envColor")) else { continue };

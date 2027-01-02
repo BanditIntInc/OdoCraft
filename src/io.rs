@@ -33,6 +33,11 @@ pub fn foreign(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lxo")) && std::fs::read(p).is_ok_and(|d| own_scene(&d).is_none())
 }
 
+/// Refuses to write what the reader could not take back: a number that is not finite is written as null, and fails there.
+pub fn readable<T: serde::de::DeserializeOwned>(json: &[u8]) -> Result<(), String> {
+    serde_json::from_slice::<T>(json).map(|_| ()).map_err(|_| "The scene holds a value that cannot be read back, such as a number that is not finite. Nothing was saved.".into())
+}
+
 pub fn save_scene(p: &Path, s: &Scene) -> Result<(), String> {
     #[derive(serde::Serialize)]
     struct File<'a> {
@@ -40,20 +45,51 @@ pub fn save_scene(p: &Path, s: &Scene) -> Result<(), String> {
         version: u32,
         scene: &'a Scene,
     }
+    #[derive(serde::Deserialize)]
+    struct Back {
+        #[allow(dead_code)]
+        scene: Scene,
+    }
     let t = serde_json::to_string(&File { format: "odocraft-scene", version: 1, scene: s }).map_err(|e| e.to_string())?;
+    readable::<Back>(t.as_bytes())?;
     write_safely(p, t.as_bytes())
 }
 /// Repairs what a damaged file may hold.
-fn sound(mut s: Scene) -> Scene {
+pub fn sound(mut s: Scene) -> Scene {
     if s.materials.is_empty() {
         s.materials.push(Material::default());
     }
     let n = s.materials.len();
     let k = s.images.len();
-    s.images.iter_mut().for_each(|i| {
-        std::sync::Arc::make_mut(&mut i.px).resize((i.w * i.h * 4) as usize, 255);
-    });
+    // A picture whose dots do not match its size, or are too many, is replaced by a white placeholder.
+    s.images.iter_mut().filter(|i| !i.sized()).for_each(|i| *i = Picture::plain(&i.name, 1, [255; 3]));
     s.materials.iter_mut().filter(|m| m.tex.is_some_and(|t| t >= k)).for_each(|m| m.tex = None);
+    // A range that is not finite, or does not run forward, would make the frame clamps panic.
+    let d = Time::default();
+    if !(s.time.start.is_finite() && s.time.end.is_finite() && s.time.end > s.time.start) {
+        (s.time.start, s.time.end) = (d.start, d.end);
+    }
+    // New items must not reuse a number that is taken; a repeated number gets a new one.
+    // Numbers no real scene gets to count as wrong too, so that counting on from them cannot overflow.
+    const TOP: u32 = 1 << 31;
+    let mut next = s.items.iter().map(|i| i.id.saturating_add(1)).chain([s.next, 1]).filter(|n| *n <= TOP).max().unwrap_or(1);
+    let mut seen = std::collections::HashSet::new();
+    for i in &mut s.items {
+        if i.id >= TOP || !seen.insert(i.id) {
+            i.id = next;
+            next += 1;
+        }
+    }
+    s.next = next;
+    let polys: Vec<(u32, usize)> = s.items.iter().map(|i| (i.id, i.mesh().map_or(0, |m| m.polys.len()))).collect();
+    for i in &mut s.items {
+        if let What::Replica(of, at) = &mut i.what {
+            let keep = places_kept(at.len(), polys.iter().find(|p| p.0 == *of).map_or(0, |p| p.1));
+            if keep < at.len() {
+                std::sync::Arc::make_mut(at).truncate(keep);
+            }
+        }
+    }
     s.check_layers();
     s.settle();
     for i in &mut s.items {
@@ -203,7 +239,7 @@ struct Rec {
     ramps: Vec<(String, u32)>,
 }
 
-fn read_item(mut r: Rd, names: &[String]) -> Option<Rec> {
+fn read_item(mut r: Rd, names: &[String], junk: &mut usize) -> Option<Rec> {
     let mut i = Rec { kind: r.text()?, name: r.text()?, id: r.u32()?, ..Default::default() };
     while let Some((id, mut c)) = r.chunk(false) {
         match &id {
@@ -228,7 +264,13 @@ fn read_item(mut r: Rd, names: &[String]) -> Option<Rec> {
                 let (Some(n), Some(t)) = (n, c.u16()) else { continue };
                 match t & 15 {
                     2 => {
-                        c.f32().map(|v| i.num.insert(n, v));
+                        if let Some(v) = c.f32() {
+                            if v.is_finite() {
+                                i.num.insert(n, v);
+                            } else {
+                                *junk += 1;
+                            }
+                        }
                     }
                     1 => {
                         c.u32().map(|v| i.num.insert(n, v as i32 as f32));
@@ -244,7 +286,13 @@ fn read_item(mut r: Rd, names: &[String]) -> Option<Rec> {
                 for a in 0..k.min(3) as usize {
                     let _ = c.text();
                     if t & 15 == 2 {
-                        v[a] = c.f32().unwrap_or(0.0);
+                        let x = c.f32().unwrap_or(0.0);
+                        v[a] = if x.is_finite() {
+                            x
+                        } else {
+                            *junk += 1;
+                            0.0
+                        };
                     } else {
                         c.u32();
                     }
@@ -280,8 +328,17 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
     }
     let (mut tags, mut names, mut layers, mut items) = (vec![], vec![], Vec::<Layer>::new(), vec![]);
     let (mut moves, mut ramps) = (vec![], HashMap::new());
-    let (mut curves, mut damaged) = (0, false);
+    let (mut curves, mut damaged, mut cut) = (0, false, false);
+    // The whole form is declared first; a file shorter than that was cut short.
+    if Rd(data, 4).u32().is_none_or(|n| 8 + n as usize > data.len()) {
+        cut = true;
+    }
+    let mut junk = 0;
     while r.left() {
+        // A chunk that says it runs past the end of the file, or a header that is not all there, was cut short.
+        if Rd(data, r.1 + 4).u32().is_none_or(|n| r.1 + 8 + n as usize > data.len()) {
+            cut = true;
+        }
         let Some((id, mut c)) = r.chunk(true) else { break };
         match &id {
             b"TAGS" => {
@@ -306,7 +363,8 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             b"PNTS" => {
                 if let Some(l) = layers.last_mut() {
                     while let (Some(x), Some(y), Some(z)) = (c.f32(), c.f32(), c.f32()) {
-                        l.mesh.pos.push(Vec3::new(x, y, z));
+                        let p = [x, y, z].map(|v| if v.is_finite() { v } else { junk += 1; 0.0 });
+                        l.mesh.pos.push(Vec3::from(p));
                     }
                 }
             }
@@ -369,9 +427,13 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                     while let Some(v) = c.vx() {
                         let p = if one { c.vx() } else { None };
                         let (Some(x), Some(y)) = (c.f32(), c.f32()) else { break };
+                        if !(x.is_finite() && y.is_finite()) {
+                            junk += 1;
+                            continue;
+                        }
                         l.uv.push((v, if one { p.and_then(|p| l.kept.get(p as usize).copied().flatten()).or(Some(u32::MAX)) } else { None }, glam::Vec2::new(x, y)));
                     }
-                } else if kind == b"WGHT" && dim == 1 && !one {
+                } else if kind == b"WGHT" && dim == 1 && !one && room_for_map(&l.mesh.maps, &name, n as usize) {
                     let mut k = VMap { name, val: vec![0.0; n as usize] };
                     while let (Some(v), Some(x)) = (c.vx(), c.f32()) {
                         if let Some(o) = k.val.get_mut(v as usize) {
@@ -413,7 +475,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                     }
                 }
             }
-            b"ITEM" => items.extend(read_item(c, &names)),
+            b"ITEM" => items.extend(read_item(c, &names, &mut junk)),
             b"ENVL" => ramps.extend(read_curve(c)),
             b"ACTN" => _ = read_moves(c, &names, &mut moves),
             _ => {}
@@ -498,6 +560,10 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             m.polys.iter_mut().for_each(|p| p.uv = p.v.iter().filter_map(|v| Some((*v, *common.get(v)?))).collect());
             for (v, p, u) in l.uv {
                 let Some(q) = p.and_then(|p| m.polys.get_mut(p as usize)) else { continue };
+                // Only a corner the polygon has can be placed; anything else would point past its points.
+                if !q.v.contains(&v) {
+                    continue;
+                }
                 match q.uv.iter_mut().find(|x| x.0 == v) {
                     Some(x) => x.1 = u,
                     None => q.uv.push((v, u)),
@@ -546,6 +612,15 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                 s.add(&label("Mesh Instance"), What::Instance(*of))
             }
             "groupLocator" | "locator" => s.add(&label("Group"), What::Group),
+            k if crate::grains::Sort::ALL.iter().any(|s| s.word() == k) => {
+                let sort = *crate::grains::Sort::ALL.iter().find(|s| s.word() == k).unwrap();
+                let mut g = crate::grains::Grain::new(sort);
+                crate::wool::take(&mut g.p, &i.num, &i.vec, &i.text);
+                if let Some(t) = i.text.get("expression") {
+                    g.text = t.clone();
+                }
+                s.add(&label(sort.label()), What::Grains(Box::new(g)))
+            }
             "scene" => {
                 let fps = n("fps", 24.0).clamp(1.0, 1000.0);
                 let at = |k: &str, d: f32| (n(k, d / fps) * fps * 1e3).round() / 1e3;
@@ -608,7 +683,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
                 }
             }
             "polyRender" => s.cam = i.links.iter().filter(|l| l.0 == "shadeLoc").find_map(|l| to.get(&l.1)).copied(),
-            "mesh" | "camera" | "sunLight" | "pointLight" | "groupLocator" | "locator" | "meshInst" => {
+            k if matches!(k, "mesh" | "camera" | "sunLight" | "pointLight" | "groupLocator" | "locator" | "meshInst") || crate::grains::Sort::ALL.iter().any(|s| s.word() == k) => {
                 let up = i.links.iter().find(|l| l.0 == "parent").and_then(|l| to.get(&l.1)).copied();
                 if let (Some(me), Some(up)) = (to.get(&i.id), up)
                     && !s.is_under(up, *me)
@@ -623,6 +698,20 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             other += 1;
         }
     }
+    // What particle items work on: the links say it, or else the first mesh that fits.
+    for i in &items {
+        let Some(me) = to.get(&i.id).copied() else { continue };
+        let Some(sort) = s.grain(me).map(|g| g.sort) else { continue };
+        let link = |n: &str| i.links.iter().find(|l| l.0 == n).and_then(|l| to.get(&l.1)).copied();
+        let of = link("particleSource").or_else(|| {
+            let mesh = |k: &u32| s.get(*k).is_some_and(|i| i.mesh().is_some());
+            sort.on_mesh().then(|| i.links.iter().filter(|l| l.0 != "parent").filter_map(|l| to.get(&l.1)).copied().find(mesh)).flatten()
+        });
+        let sim = link("particleSim");
+        if let Some(What::Grains(g)) = s.get_mut(me).map(|i| &mut i.what) {
+            (g.of, g.sim) = (of, sim);
+        }
+    }
     // Movement: places, turns and sizes are items of their own that point to what they move.
     let fps = s.time.fps;
     for (of, chan, e) in &moves {
@@ -634,6 +723,7 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
             "scl.X" => 6, "scl.Y" => 7, "scl.Z" => 8,
             "radiance" if i.kind.ends_with("Light") => 10,
             "focalLen" => 10,
+            "rate" if i.kind.ends_with("Emitter") => 10,
             _ => continue,
         };
         let Some(t) = to.get(&core.unwrap_or(i.id)).and_then(|t| s.get_mut(*t)) else { continue };
@@ -667,6 +757,12 @@ pub fn read_lxo(data: &[u8], dir: Option<&Path>) -> Result<(Scene, String), Stri
     }
     if pale > 0 {
         let _ = write!(note, "{pale} pictures of image maps could not be found or are no PNG. ");
+    }
+    if cut {
+        note += "The file is cut short. ";
+    }
+    if junk > 0 {
+        let _ = write!(note, "{junk} numbers that are not finite were replaced or left out. ");
     }
     if damaged {
         note += "Some damaged polygons were skipped.";
@@ -707,8 +803,8 @@ fn lxo_material(i: &Rec) -> Material {
 /// were left out, and how many pictures are missing.
 #[allow(clippy::too_many_arguments)]
 fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_tag: &mut HashMap<String, u16>, by_part: &HashMap<String, u16>, mat_of: &HashMap<u32, u16>, to: &HashMap<u32, u32>, dir: Option<&Path>) -> (usize, usize) {
-    const SHADING: [&str; 12] = ["mask", "advancedMaterial", "defaultShader", "renderOutput", "imageMap", "constant", "gradient", "checker", "noise", "cellular", "grid", "dots"];
-    const MORE: [&str; 9] = ["wood", "weave", "ripples", "process", "occlusion", "vmapTexture", "furMaterial", "variationTexture", "shaderFolder"];
+    const SHADING: [&str; 13] = ["mask", "furMaterial", "advancedMaterial", "defaultShader", "renderOutput", "imageMap", "constant", "gradient", "checker", "noise", "cellular", "grid", "dots"];
+    const MORE: [&str; 8] = ["wood", "weave", "ripples", "process", "occlusion", "vmapTexture", "variationTexture", "shaderFolder"];
     let by_id: HashMap<u32, &Rec> = items.iter().map(|i| (i.id, i)).collect();
     let up_of = |i: &Rec| i.links.iter().find(|l| l.0 == "parent").map(|l| (l.1, l.2));
     let (mut lost, mut pale) = (0, 0);
@@ -763,6 +859,7 @@ fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_t
                 }
                 Kind::Group { by, item }
             }
+            "furMaterial" => Kind::Fur(Box::new(crate::wool::read_fur(&i.num, &i.vec, &i.text))),
             "advancedMaterial" => Kind::Material { of: mat_of.get(&i.id).copied(), own: Box::new(lxo_material(i)) },
             "defaultShader" => Kind::Shader(Shader {
                 direct: n("dirMult", 1.0),
@@ -894,12 +991,23 @@ fn lxo_layers(s: &mut Scene, items: &[Rec], ramps: &HashMap<u32, Vec<Key>>, by_t
         let a = s.add_layer(Kind::Output(shade::Output { gamma: 1.0, ..Default::default() }), RENDER, None);
         s.layer_mut(a).unwrap().effect = "shade.alpha".into();
     }
-    // Polygons whose material has no group show the base material, as in the original.
+    // Polygons whose material has no group show the base material.
     s.layered = s.materials.len();
     (lost, pale)
 }
 
 // ---------------------------------------------------------------- OBJ
+
+/// A number from a text file. One that is not finite counts as zero, and is counted.
+fn number(x: &str, junk: &mut usize) -> f32 {
+    let v: f32 = x.parse().unwrap_or(0.0);
+    if v.is_finite() {
+        v
+    } else {
+        *junk += 1;
+        0.0
+    }
+}
 
 pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, String), String> {
     let mut s = Scene::start();
@@ -909,17 +1017,21 @@ pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, St
     let mut parts: Vec<(String, Mesh, Map<u32, u32>)> = vec![(name.into(), Mesh::default(), Map::default())];
     let mut mats: HashMap<String, u16> = HashMap::new();
     let mut mat = 0u16;
+    let mut junk = 0;
     for line in text.lines() {
         let mut w = line.split_whitespace();
         match w.next() {
             Some("v") => {
-                let v: Vec<f32> = w.take(3).map(|x| x.parse().unwrap_or(0.0)).collect();
-                if v.len() == 3 {
-                    pts.push(Vec3::new(v[0], v[1], v[2]));
+                // Faces count points by their place in the file, so a line that is skipped would shift all that follow.
+                // Words that are no numbers refuse the file; numbers that are not finite become zero and are counted.
+                let v: Option<Vec<f32>> = w.take(3).map(|x| x.parse::<f32>().ok().map(|_| number(x, &mut junk))).collect();
+                match v.as_deref() {
+                    Some([x, y, z]) => pts.push(Vec3::new(*x, *y, *z)),
+                    _ => return Err("A vertex line of the file is not three numbers".into()),
                 }
             }
             Some("vt") => {
-                let v: Vec<f32> = w.take(2).map(|x| x.parse().unwrap_or(0.0)).collect();
+                let v: Vec<f32> = w.take(2).map(|x| number(x, &mut junk)).collect();
                 uvs.push(glam::Vec2::new(v.first().copied().unwrap_or(0.0), v.get(1).copied().unwrap_or(0.0)));
             }
             Some("o" | "g") => {
@@ -934,8 +1046,9 @@ pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, St
                 }
             }
             Some("mtllib") => {
-                if let Some(t) = dir.and_then(|d| std::fs::read_to_string(d.join(line[6..].trim())).ok()) {
-                    read_mtl(&t, dir, &mut s, &mut mats);
+                let file = line.trim_start().strip_prefix("mtllib").unwrap_or_default().trim();
+                if let Some(t) = dir.and_then(|d| std::fs::read_to_string(d.join(file)).ok()) {
+                    junk += read_mtl(&t, dir, &mut s, &mut mats);
                 }
             }
             Some("usemtl") => {
@@ -987,10 +1100,13 @@ pub fn read_obj(text: &str, name: &str, dir: Option<&Path>) -> Result<(Scene, St
     first.append(&mut s.items);
     s.items = first;
     s.settle();
-    Ok((s, String::new()))
+    let note = if junk > 0 { format!("{junk} numbers that are not finite were replaced or left out.") } else { String::new() };
+    Ok((s, note))
 }
 
-fn read_mtl(t: &str, dir: Option<&Path>, s: &mut Scene, mats: &mut HashMap<String, u16>) {
+/// Reads the materials of a library. Gives back how many numbers that are not finite were left out.
+fn read_mtl(t: &str, dir: Option<&Path>, s: &mut Scene, mats: &mut HashMap<String, u16>) -> usize {
+    let mut junk = 0;
     for line in t.lines() {
         let mut w = line.split_whitespace();
         let Some(k) = w.next() else { continue };
@@ -1011,7 +1127,9 @@ fn read_mtl(t: &str, dir: Option<&Path>, s: &mut Scene, mats: &mut HashMap<Strin
             }
             continue;
         }
-        let v: Vec<f32> = w.filter_map(|x| x.parse().ok()).collect();
+        let all: Vec<f32> = w.filter_map(|x| x.parse().ok()).collect();
+        junk += all.iter().filter(|x| !x.is_finite()).count();
+        let v: Vec<f32> = all.into_iter().filter(|x| x.is_finite()).collect();
         let m = s.materials.last_mut().unwrap();
         match (k, v.as_slice()) {
             ("Kd", [r, g, b, ..]) => m.diff_col = [*r, *g, *b],
@@ -1025,6 +1143,7 @@ fn read_mtl(t: &str, dir: Option<&Path>, s: &mut Scene, mats: &mut HashMap<Strin
             _ => {}
         }
     }
+    junk
 }
 
 /// World-space meshes with corrected facing for mirrored items.
@@ -1150,6 +1269,10 @@ pub fn read_png(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut d = png::Decoder::new(std::io::Cursor::new(data));
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().map_err(|e| e.to_string())?;
+    // The size comes from the file, so it is checked before anything is allocated for it.
+    if dot_bytes(r.info().width, r.info().height).is_none() {
+        return Err("The picture is too large".into());
+    }
     let mut buf = vec![0; r.output_buffer_size().ok_or("The picture is too large")?];
     let i = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
     buf.truncate(i.buffer_size());

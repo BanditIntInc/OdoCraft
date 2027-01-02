@@ -4,6 +4,7 @@
 //! `Name =` runs the command of that name, `Name = Command` one that is called otherwise,
 //! `Name : word` something that is no command (see `menu_do`), `-` is a line, `| Key` names a key.
 //! A name alone is something this program does not have yet; it shows in grey.
+//! Commands that cannot be used with the present selection or scene are grey as well; a click tells why.
 use crate::app::*;
 use crate::cmds::Ext;
 use crate::mesh::Mode;
@@ -215,6 +216,8 @@ impl App {
             "quad" => self.quad,
             "time" => self.show_time,
             "names" => self.names,
+            "hair" => self.hair_on(v),
+            "grain" => self.grain_on(v),
             _ => false,
         }
     }
@@ -333,7 +336,9 @@ impl App {
                 let Some(b) = B::ALL.into_iter().find(|b| b.label() == v) else { return false };
                 self.go_shelf(Shelf::Paint);
                 self.go_tab(match b {
-                    B::Weight | B::Mask => LeftTab::Weights,
+                    b if b.on_weights() => LeftTab::Weights,
+                    b if b.on_hair() => LeftTab::Hair,
+                    b if b.on_grains() => LeftTab::Particle,
                     b if b.on_picture() => LeftTab::Paint,
                     _ => LeftTab::Sculpt,
                 });
@@ -358,6 +363,8 @@ impl App {
                 self.say(format!("Forgot {n} steps"));
             }
             "help" => self.show_help = true,
+            "hair" => return self.hair_do(v),
+            "grain" => return self.grain_do(v),
             "about" => self.show_about = true,
             _ => return false,
         }

@@ -399,7 +399,7 @@ impl App {
             (s.render.w, s.render.h) = (w, h);
             let ctx = self.ctx.clone();
             let old = self.live.take().and_then(|l| l.tex);
-            self.live = Some(Live { key, job: Job::start(&s, self.eye(), move || ctx.request_repaint()), tex: old.map(|t| (0, t.1)), secs: None });
+            self.live = Job::start(&s, self.eye(), move || ctx.request_repaint()).ok().map(|job| Live { key, job, tex: old.map(|t| (0, t.1)), secs: None });
         }
         let mut state = ("Paused", String::new(), 0.0, 0);
         let mut outs = vec![];
@@ -533,7 +533,7 @@ impl App {
                     continue;
                 }
                 let l: Vec<String> = match (kind, &m) {
-                    ("Weight Maps", Some(m)) => m.maps.iter().map(|k| k.name.clone()).collect(),
+                    ("Weight Maps", Some(m)) => crate::wool::plain_maps(m),
                     ("UV Maps", Some(m)) if m.has_uv() => vec!["Texture".into()],
                     _ => vec![],
                 };
@@ -732,13 +732,14 @@ impl App {
                 act = Some((a, Mode::Item, all, vec![], vec![]));
             }
             if open {
-                let kinds: [(&str, fn(&What) -> bool); 6] = [
+                let kinds: [(&str, fn(&What) -> bool); 7] = [
                     ("Mesh", |w| matches!(w, What::Mesh(_))),
                     ("Mesh Instance", |w| matches!(w, What::Instance(_) | What::Replica(..))),
                     ("Camera", |w| matches!(w, What::Camera(_))),
                     ("Light", |w| matches!(w, What::Light(_))),
                     ("Group", |w| matches!(w, What::Group)),
                     ("Joint", |w| matches!(w, What::Joint)),
+                    ("Particles", |w| matches!(w, What::Grains(_))),
                 ];
                 for (name, test) in kinds {
                     let l: Vec<u32> = self.scene.items.iter().filter(|i| test(&i.what)).map(|i| i.id).collect();
@@ -1061,6 +1062,12 @@ impl App {
             }
             if let What::Instance(o) | What::Replica(o, _) = &i.what {
                 wire(*o, i.id, hex(0x70a8e8));
+            }
+            if let What::Grains(g) = &i.what {
+                g.of.into_iter().chain(g.sim).for_each(|o| wire(o, i.id, hex(0xe07ab0)));
+            }
+            if let Some(f) = &i.feed {
+                wire(f.from, i.id, hex(0xe07ab0));
             }
         }
         let mut pick = None;

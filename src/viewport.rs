@@ -240,11 +240,18 @@ fn build_geo(d: &Disp, m: &Mesh, scene: &Scene, id: u32, slot: u32, heat: Option
             g.line(d.pos[q[0] as usize], d.pos[q[1] as usize], c, w);
         }
     }
-    for l in &d.curves {
+    for (k, l) in d.curves.iter().enumerate() {
+        // Guides of hair may have a colour of their own, or be out of sight.
+        let (own, hidden) = m.curves.get(k).map_or((None, false), |c| crate::hair::look(m, c));
+        if hidden {
+            continue;
+        }
+        let c = if chosen && item { SELECT } else if let Some(c) = own { c } else if active { [0.95, 0.95, 0.97] } else { [0.75, 0.77, 0.8] };
         for q in l.windows(2) {
-            g.line(q[0], q[1], if chosen && item { SELECT } else if active { [0.95, 0.95, 0.97] } else { [0.75, 0.77, 0.8] }, 1.6);
+            g.line(q[0], q[1], c, 1.6);
         }
     }
+    let unseen: Set<u32> = m.curves.iter().filter(|c| crate::hair::look(m, c).1).flat_map(|c| c.v.iter().copied()).collect();
     if active && !item {
         // The points that steer a curve hang on thin lines.
         for c in m.curves.iter().filter(|c| c.kind != Line::Curve) {
@@ -255,19 +262,52 @@ fn build_geo(d: &Disp, m: &Mesh, scene: &Scene, id: u32, slot: u32, heat: Option
             }
         }
         if mode != Mode::Vert {
-            m.curves.iter().flat_map(|c| &c.v).for_each(|v| g.point(m.pos[*v as usize], if vsel[*v as usize] { SELECT } else { [0.8, 0.82, 0.85] }, 2.4));
+            m.curves.iter().flat_map(|c| &c.v).filter(|v| !unseen.contains(*v)).for_each(|v| g.point(m.pos[*v as usize], if vsel[*v as usize] { SELECT } else { [0.8, 0.82, 0.85] }, 2.4));
         }
     }
     let every = mode == Mode::Vert && !item || verts;
     if active && (!item || verts) && (every || m.polys.is_empty() || !m.sel_v.is_empty()) {
         for v in 0..m.pos.len() as u32 {
-            if d.hidden[v as usize] {
+            if d.hidden[v as usize] || unseen.contains(&v) {
                 continue;
             }
             if vsel.get(v as usize) == Some(&true) {
                 g.point(d.at(v), SELECT, if mode == Mode::Vert { 4.5 } else { 2.5 });
             } else if every {
                 g.point(d.at(v), if wire_style { [0.85; 3] } else { [0.1, 0.1, 0.12] }, 2.4);
+            }
+        }
+    }
+    g
+}
+
+/// Hair as the view shows it: lines that are darker at the root and lit by where they point.
+fn build_hair(scene: &Scene, d: &Disp, m: &Mesh, id: u32, world: Mat4) -> Geo {
+    let mut g = Geo::default();
+    let mut book = Book::new(scene);
+    let coats = crate::hair::coats(scene, &mut book, id, m);
+    for (layer, on) in &coats {
+        let Some(crate::shade::Kind::Fur(f)) = scene.layer(*layer).map(|l| &l.kind) else { continue };
+        let grow = crate::hair::Grow { m, d, fur: f, on, recipes: &book.recipes, pics: &scene.images, world, share: f.p.f("display"), most: 30_000 };
+        let own = f.p.b("glColorOverride").then(|| ["glColor.R", "glColor.G", "glColor.B"].map(|k| f.p.f(k)));
+        let turn = Mat3::from_mat4(world);
+        for h in grow.hairs() {
+            let r = &book.recipes[on[h.poly as usize].unwrap() as usize];
+            let c = own.unwrap_or_else(|| {
+                let spot = Spot { world: world.transform_point3(h.item_at), local: h.item_at, n: h.n, up: h.n.y, uv: h.uv, cos: 1.0, dist: 1.0 };
+                r.at(&spot, &scene.images).plain().to_array()
+            });
+            let k = h.pts.len() - 1;
+            // Every second part is enough for long hairs.
+            let step = (k / 8).max(1);
+            let mut i = 0;
+            while i < k {
+                let j = (i + step).min(k);
+                let way = (turn * (h.pts[j] - h.pts[i])).normalize_or_zero();
+                let side = (1.0 - way.dot(Vec3::new(0.35, 0.85, 0.4).normalize()).powi(2)).max(0.0).sqrt();
+                let light = (0.35 + 0.65 * (j as f32 / k as f32)) * (0.45 + 0.65 * side);
+                g.line(h.pts[i], h.pts[j], c.map(|x| (x * light).clamp(0.0, 1.0).powf(1.0 / 2.2)), 1.0);
+                i = j;
             }
         }
     }
@@ -323,7 +363,7 @@ fn grid(axes: &mut Geo, faint: &mut Geo, s: &Snap, v: &View, step: f32) {
     }
 }
 
-fn boxed(a: Vec3, b: Vec3, l: &mut dyn FnMut(Vec3, Vec3)) {
+pub fn boxed(a: Vec3, b: Vec3, l: &mut dyn FnMut(Vec3, Vec3)) {
     let q = |i: usize| Vec3::new(if i & 1 > 0 { b.x } else { a.x }, if i & 2 > 0 { b.y } else { a.y }, if i & 4 > 0 { b.z } else { a.z });
     for i in 0..8 {
         for k in [1, 2, 4] {
@@ -412,6 +452,7 @@ fn helper_items(app: &App, g: &mut Geo, look_through: bool) {
                     }
                 }
             }
+            What::Grains(_) => crate::sand::show(&app.scene, i, c, on, g),
             What::Group => {
                 for a in Vec3::AXES {
                     l(-a * 0.15, a * 0.15);
@@ -1541,6 +1582,7 @@ impl App {
                 lines: wire || v.wire || !d.curves.is_empty() || (on && !item_mode && !(self.painting() && d.tris.len() > 4000)) || (chosen && item_mode),
             });
         }
+        self.hair_parts(&mut parts, recipe, dots, v.style == Style::Wire);
         let step = App::unit_scale(s.pixel(v.center));
         let mut g = Geo::default();
         if v.grid {
@@ -1657,6 +1699,10 @@ impl App {
         {
             paint.circle_stroke(p, self.paint.size, Stroke::new(1.4, HANDLE));
             paint.circle_stroke(p, self.paint.size * self.paint.hard, Stroke::new(0.7, HANDLE.gamma_multiply(0.6)));
+            let l: Vec<Pos2> = self.comb_line().iter().chain(&self.paint_line()).map(|p| to(*p)).collect();
+            if l.len() > 1 {
+                paint.add(egui::Shape::line(l, Stroke::new(1.8, HANDLE)));
+            }
         }
         self.marks(&paint, rect, s);
         self.hud(&paint, rect, vi, s, step);
@@ -1665,6 +1711,31 @@ impl App {
         }
     }
 
+    /// The hairs of every mesh that carries fur, as lines: as many as Display Density asks for.
+    fn hair_parts(&mut self, parts: &mut Vec<Part>, recipe: u64, dots: u64, wire: bool) {
+        use std::hash::{Hash, Hasher};
+        let l: Vec<u32> = self.scene.items.iter().filter(|i| crate::hair::hairy(&self.scene, i) && self.scene.shown(i.id)).map(|i| i.id).collect();
+        for id in l {
+            let Some((m, d)) = self.seen(id) else { continue };
+            let world = self.scene.world(id);
+            let mut h = std::hash::DefaultHasher::new();
+            (Arc::as_ptr(&m) as usize, Arc::as_ptr(&d) as usize, recipe, dots).hash(&mut h);
+            // Hair hangs down, so turning the item changes it.
+            (Mat3::from_mat4(world).to_cols_array()).map(f32::to_bits).hash(&mut h);
+            let key = h.finish();
+            let slot = 0x4000_0000 + id;
+            let wait = self.comb.defer && self.combing();
+            if self.geo.get(&slot).is_none_or(|g| g.key != key && !wait) {
+                let geo = build_hair(&self.scene, &d, &m, id, world);
+                self.versions += 1;
+                self.geo.insert(slot, GeoCache { key, dots, version: self.versions, geo: Arc::new(geo) });
+            }
+            let c = &self.geo[&slot];
+            if !wire {
+                parts.push(Part { key: slot as u64 + 16, version: c.version, geo: c.geo.clone(), model: world, surface: false, lines: true, soft: false });
+            }
+        }
+    }
     /// Moves the view by a stretch of the mouse.
     pub fn steer(&mut self, vi: usize, n: Nav, delta: egui::Vec2, s: &Snap) {
         let v = &mut self.views[vi];
