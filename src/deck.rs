@@ -43,7 +43,7 @@ pub struct Deck {
     pub at: Vec3,
 }
 #[derive(Clone, Copy)]
-enum Grab {
+pub enum Grab {
     Keys(f32),
     Left,
     Right,
@@ -388,15 +388,7 @@ impl App {
         }
         if let (true, Some(q), Some(g)) = (resp.dragged(), resp.interact_pointer_pos(), self.desk.deck.grab) {
             let f = s.f(q.x).round();
-            let (x, y) = match g {
-                Grab::Left => (f.clamp(time.start, b - 1.0), b),
-                Grab::Right => (a, f.clamp(a + 1.0, time.end)),
-                Grab::Both(at, a0, b0) => {
-                    let d = (f - at.round()).clamp(time.start - a0, time.end - b0);
-                    (a0 + d, b0 + d)
-                }
-                Grab::Keys(_) => (a, b),
-            };
+            let (x, y) = pulled(g, f, &time);
             self.scene.time.span = (x > time.start || y < time.end).then_some((x, y));
         }
         if resp.drag_stopped() {
@@ -997,5 +989,20 @@ pub fn step_of(v: f32, unit: Unit) -> f32 {
         Unit::Pct => 0.005,
         Unit::Num | Unit::Glow => 0.01,
         Unit::Whole => 0.08,
+    }
+}
+
+/// The part of the time the ruler covers, after its bar is dragged to a frame.
+pub fn pulled(g: Grab, f: f32, time: &Time) -> (f32, f32) {
+    let (a, b) = time.view();
+    // Not `clamp`, which panics when the range is shorter than a frame.
+    match g {
+        Grab::Left => (f.min(b - 1.0).max(time.start), b),
+        Grab::Right => (a, f.max(a + 1.0).min(time.end)),
+        Grab::Both(at, a0, b0) => {
+            let d = (f - at.round()).max(time.start - a0).min(time.end - b0);
+            (a0 + d, b0 + d)
+        }
+        Grab::Keys(_) => (a, b),
     }
 }

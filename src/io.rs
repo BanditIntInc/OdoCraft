@@ -70,12 +70,14 @@ pub fn sound(mut s: Scene) -> Scene {
         (s.time.start, s.time.end) = (d.start, d.end);
     }
     // New items must not reuse a number that is taken; a repeated number gets a new one.
-    let mut next = s.items.iter().map(|i| i.id).max().unwrap_or(0).saturating_add(1).max(s.next);
+    // Numbers no real scene gets to count as wrong too, so that counting on from them cannot overflow.
+    const TOP: u32 = 1 << 31;
+    let mut next = s.items.iter().map(|i| i.id.saturating_add(1)).chain([s.next, 1]).filter(|n| *n <= TOP).max().unwrap_or(1);
     let mut seen = std::collections::HashSet::new();
     for i in &mut s.items {
-        if !seen.insert(i.id) {
+        if i.id >= TOP || !seen.insert(i.id) {
             i.id = next;
-            next = next.saturating_add(1);
+            next += 1;
         }
     }
     s.next = next;

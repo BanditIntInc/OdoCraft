@@ -379,6 +379,48 @@ fn a_backward_time_range_is_repaired_on_open() {
     a.menu_do("frame -5");
     std::fs::remove_dir_all(d).unwrap();
 }
+/// A range or a shown part shorter than a frame leaves no room to drag, which must not panic.
+#[test]
+fn the_time_bar_survives_short_ranges() {
+    use crate::deck::{Grab, pulled};
+    let time = |end, span| Time { end, span, ..Time::default() };
+    for t in [time(0.5, None), time(150.0, Some((0.0, 0.2))), time(150.0, Some((149.9, 150.0)))] {
+        let (a, b) = t.view();
+        for g in [Grab::Left, Grab::Right, Grab::Both(0.0, a, b)] {
+            for f in [-10.0, 0.0, 75.0, 500.0] {
+                let (x, y) = pulled(g, f, &t);
+                assert!(x >= t.start && y <= t.end, "{f} gives {x} to {y}");
+            }
+        }
+    }
+    let t = time(150.0, Some((10.0, 50.0)));
+    assert_eq!(pulled(Grab::Left, 60.0, &t), (49.0, 50.0));
+    assert_eq!(pulled(Grab::Right, 5.0, &t), (10.0, 11.0));
+    assert_eq!(pulled(Grab::Both(20.0, 10.0, 50.0), 500.0, &t), (110.0, 150.0));
+}
+/// Item numbers at the very end of what fits leave room for new items.
+#[test]
+fn huge_item_numbers_leave_room_for_more() {
+    for (id, next) in [(2, u32::MAX), (u32::MAX, 3), (u32::MAX, u32::MAX)] {
+        let mut s = Scene::empty();
+        s.add("A", What::Group);
+        s.add("B", What::Group);
+        (s.items[1].id, s.next) = (id, next);
+        let mut s = io::sound(s);
+        s.add("C", What::Group);
+        s.add("D", What::Group);
+        let ids: std::collections::HashSet<u32> = s.items.iter().map(|i| i.id).collect();
+        assert_eq!(ids.len(), 4, "{id} {next}");
+    }
+}
+/// Whole files of other programs are not called cut short.
+#[test]
+fn whole_samples_are_not_called_cut_short() {
+    for f in crate::tests::samples(&["lxo", "lxl", "lxp"]) {
+        let Ok((_, note)) = io::read_lxo(&std::fs::read(&f).unwrap(), None) else { continue };
+        assert!(!note.contains("cut short"), "{}", f.display());
+    }
+}
 /// Item numbers are not handed out twice, whether the file's next number is stale or repeated.
 #[test]
 fn a_stale_item_number_is_not_handed_out_twice() {
