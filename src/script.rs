@@ -212,7 +212,7 @@ impl App {
 
     pub fn script_view(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if chip(ui, "Run", false, vec2(60.0, 22.0)).on_hover_text("Run the script (Ctrl+Enter)").clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Enter)) {
+            if chip(ui, "Run", false, vec2(60.0, 22.0)).on_hover_text(crate::ui::key_names("Run the script (Ctrl+Enter)")).clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
                 self.run_script();
             }
             if ui.button("Open...").clicked()

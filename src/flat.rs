@@ -350,14 +350,14 @@ impl App {
         let (f, mid, base, moved, tool, back) = (g.from, g.mid, g.base.clone(), g.moved, g.tool, g.back);
         if tool > 0 && moved {
             let d = u - f;
-            let snap = |x: f32, s: f32| if mods.ctrl { (x / s).round() * s } else { x };
+            let snap = |x: f32, s: f32| if mods.command { (x / s).round() * s } else { x };
             let turn = snap((u - mid).to_angle() - (f - mid).to_angle(), std::f32::consts::PI / 12.0);
             let size = snap(1.0 + d.x * z / 100.0, 0.1).max(0.0);
             let mut n = (*base).clone();
             for (q, v) in corners(&base, self.mode) {
                 if let Some(k) = n.polys[q].uv.iter_mut().find(|k| k.0 == v) {
                     k.1 = match tool {
-                        1 if mods.ctrl => k.1 + if d.x.abs() > d.y.abs() { Vec2::X * d.x } else { Vec2::Y * d.y },
+                        1 if mods.command => k.1 + if d.x.abs() > d.y.abs() { Vec2::X * d.x } else { Vec2::Y * d.y },
                         1 => k.1 + d,
                         2 => mid + Vec2::from_angle(turn).rotate(k.1 - mid),
                         _ => mid + (k.1 - mid) * size,
@@ -419,7 +419,7 @@ impl App {
         fn put<T: Copy + PartialEq + Ord>(l: &mut Vec<T>, mut new: Vec<T>, m: egui::Modifiers) {
             new.sort_unstable();
             new.dedup();
-            if m.ctrl {
+            if m.command {
                 l.retain(|x| !new.contains(x));
             } else {
                 if !m.shift {

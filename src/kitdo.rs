@@ -91,7 +91,7 @@ impl App {
             "maskerase" => {
                 self.drop_tool();
                 self.paint.brush = Some(Brush::Mask);
-                self.say("Hold Ctrl while painting to take the mask away");
+                self.say(crate::ui::key_names("Hold Ctrl while painting to take the mask away"));
             }
             "maskon" | "maskflip" | "maskclear" => self.mask_do(k),
             "newmap" => {

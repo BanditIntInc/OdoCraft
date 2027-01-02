@@ -97,7 +97,7 @@ impl App {
                 for ((i, r), c) in joined_in(ui, &names, Look3::Word, 24.0, &Joint { dim, tri: vec![], ends: (true, true) }).into_iter().enumerate().zip(l) {
                     // With Alt two axes at once.
                     let two = ui.input(|i| i.modifiers.alt) && i < 3;
-                    let r = r.on_hover_text(if i < 3 { format!("Center {}; with Alt {}", names[i].0, ["XY", "YZ", "ZX"][i]) } else { "Center on all three axes".into() });
+                    let r = r.on_hover_text(if i < 3 { format!("Center {}; with {} {}", names[i].0, crate::ui::key_names("Alt"), ["XY", "YZ", "ZX"][i]) } else { "Center on all three axes".into() });
                     if r.clicked() {
                         *go = Some(if two { Cmd::X(Ext::Center2(i)) } else { c });
                     }
