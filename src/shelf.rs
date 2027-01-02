@@ -458,7 +458,7 @@ impl App {
             let r = r.on_hover_ui(|ui| {
                 let k = c.key();
                 ui.label(RichText::new(if k.is_empty() { c.label() } else { format!("{}  ({k})", c.label()) }).strong());
-                let a = if unit { "Drag in the view. Shift+click adds one of standard size right away." } else { c.about() };
+                let a = if unit { "Drag in the view. Shift+click adds one of standard size right away.".into() } else { c.about() };
                 if !a.is_empty() {
                     ui.label(a);
                 }

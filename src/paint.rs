@@ -338,7 +338,7 @@ impl App {
                 return true;
             }
             if self.paint.from.is_none_or(|f| f.0 != i) {
-                self.warn("Hold Ctrl and click the place to copy from first");
+                self.warn(crate::ui::key_names("Hold Ctrl and click the place to copy from first"));
                 return true;
             }
         }
@@ -823,7 +823,7 @@ impl App {
     }
 }
 pub fn note(ui: &mut Ui, t: &str) {
-    ui.label(egui::RichText::new(t).color(hex(0x9a9a9a)).size(11.0));
+    ui.label(egui::RichText::new(crate::ui::key_names(t)).color(hex(0x9a9a9a)).size(11.0));
 }
 
 /// Pictures belong to the scene; this keeps the borrow short for tests.

@@ -454,7 +454,7 @@ impl App {
         self.lasso = false;
         self.how.way = Some(w);
         self.low = LowTab::Properties;
-        self.say(hint);
+        self.say(crate::ui::key_names(hint));
     }
     /// A click in the view while a way of picking is active.
     pub fn way_click(&mut self, hit: Option<Pick>, op: Op) {

@@ -185,7 +185,11 @@ impl Cmd {
     pub fn preset(name: &str) -> Cmd {
         Cmd::Preset(extra::PRESETS.iter().position(|p| p.name == name).unwrap_or(0))
     }
-    pub fn about(self) -> &'static str {
+    /// What the command does, with the keys as they are called on this system.
+    pub fn about(self) -> String {
+        crate::ui::key_names(self.purpose())
+    }
+    fn purpose(self) -> &'static str {
         match self {
             Cmd::Preset(i) => extra::PRESETS[i].about,
             Cmd::X(x) => x.about(),
@@ -279,8 +283,12 @@ impl Cmd {
             X(x) => x.label(),
         }
     }
-    /// The shortcut shown next to the command.
-    pub fn key(self) -> &'static str {
+    /// The shortcut shown next to the command, as it is called on this system.
+    pub fn key(self) -> String {
+        // Cmd+H belongs to the system on a Mac, so this one is Ctrl+H everywhere.
+        if self == Cmd::HideSwap { self.shortcut().into() } else { crate::ui::key_names(self.shortcut()) }
+    }
+    fn shortcut(self) -> &'static str {
         use Cmd::*;
         use Kind as K;
         match self {
@@ -803,7 +811,7 @@ impl App {
             name: None,
         });
         self.rebase();
-        self.say(k.hint());
+        self.say(crate::ui::key_names(k.hint()));
     }
     pub fn start_preset(&mut self, i: usize) {
         let p = &extra::PRESETS[i];
@@ -975,7 +983,7 @@ impl App {
         }
         if self.note.1 {
             // What was wrong before may be right now.
-            self.say(s.kind.hint());
+            self.say(crate::ui::key_names(s.kind.hint()));
         }
         if self.item_mode() && s.kind.is_xform() {
             let x = xform_of(&s.params);

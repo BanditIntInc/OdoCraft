@@ -49,6 +49,9 @@ To open a file straight away, add its path: `cargo run --release -- scene.ocraft
 | Subdivision surface on or off | `Tab` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 
+On a Mac, Cmd takes the place of Ctrl and Option is Alt, with the mouse too. Only `Ctrl+H` (swap hidden and shown)
+stays as it is, because the system uses Cmd+H to hide the program.
+
 ## File formats
 
 | Format | Open | Save or export |

@@ -1555,7 +1555,7 @@ impl App {
         {
             self.desk.shut.insert(f);
         }
-        let add = click.is_some() && ui.input(|i| i.modifiers.shift || i.modifiers.ctrl);
+        let add = click.is_some() && ui.input(|i| i.modifiers.shift || i.modifiers.command);
         if let Some(id) = toggle.or(click.filter(|_| add)) {
             let mut l = self.scene.sel.clone();
             if l.contains(&id) { l.retain(|x| *x != id) } else { l.push(id) }
@@ -1878,12 +1878,12 @@ impl App {
         let r = ui.max_rect();
         let p = ui.painter();
         p.hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, LIGHT));
-        let help = if self.painting() {
+        let help = key_names(if self.painting() {
             "Left Drag: Paint \u{2022} [Shift]: Smooth \u{2022} [Alt]-[Left Button] Drag: Turn the View"
         } else {
             "Click: Select \u{2022} Right Drag: Lasso \u{2022} [Alt]-[Left Button] Drag: Turn the View \u{2022} Wheel: Zoom"
-        };
-        let (t, c) = if self.note.0.is_empty() { (help, TEXT) } else { (self.note.0.as_str(), if self.note.1 { hex(0xffb060) } else { TEXT }) };
+        });
+        let (t, c) = if self.note.0.is_empty() { (help.as_str(), TEXT) } else { (self.note.0.as_str(), if self.note.1 { hex(0xffb060) } else { TEXT }) };
         let p = ui.painter_at(r);
         let q = self.desk.deck.at;
         p.text(r.left_center() + vec2(7.0, 0.0), Align2::LEFT_CENTER, format!("Position X, Y, Z:   {}, {}, {}", length(q.x), length(q.y), length(q.z)), font(11.5), TEXT);

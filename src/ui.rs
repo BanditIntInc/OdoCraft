@@ -455,7 +455,7 @@ impl App {
             if chip(ui, "Apply", false, vec2(w, 22.0)).on_hover_text("Apply once more, on top of the present result").clicked() {
                 self.run(Cmd::Apply);
             }
-            if chip(ui, "Reset", false, vec2(w, 22.0)).on_hover_text("Back to the starting values (Ctrl+D)").clicked() {
+            if chip(ui, "Reset", false, vec2(w, 22.0)).on_hover_text(key_names("Back to the starting values (Ctrl+D)")).clicked() {
                 self.run(Cmd::Reset);
             }
             if chip(ui, "Done", false, vec2(w, 22.0)).on_hover_text("Finish and put the tool away (Q)").clicked() {
@@ -463,7 +463,7 @@ impl App {
             }
         });
         ui.add_space(3.0);
-        ui.label(RichText::new(s.kind.hint()).color(hex(0x9a9a9a)).size(11.0));
+        ui.label(RichText::new(key_names(s.kind.hint())).color(hex(0x9a9a9a)).size(11.0));
         if s.kind.is_deform() && self.falloff.kind != Fall::None && s.kind != Kind::SoftDrag {
             self.fall_form(ui);
         }
@@ -680,8 +680,8 @@ impl App {
                     ("Ctrl, Shift with a brush", "The other way round, smooth"),
                     ("Num 0", "One or four views"),
                 ] {
-                    ui.label(RichText::new(a).color(ACCENT));
-                    ui.label(b);
+                    ui.label(RichText::new(key_names(a)).color(ACCENT));
+                    ui.label(key_names(b));
                     ui.end_row();
                 }
             });
@@ -730,7 +730,9 @@ impl App {
                 egui::Event::Paste(_) => Some(Cmd::Paste),
                 egui::Event::Key { key, pressed: true, modifiers: m, .. } => {
                     let pad = numpad(*key);
-                    let plain = !m.ctrl && !m.alt;
+                    // Cmd on a Mac, Ctrl elsewhere. On a Mac the Ctrl key is one of its own, so it is no plain key either.
+                    let free = !m.command && !m.ctrl;
+                    let plain = free && !m.alt;
                     let (s, only) = (m.shift, plain && !m.shift);
                     let bevel = match self.mode.comp() {
                         Mode::Vert => K::VertBevel,
@@ -753,7 +755,7 @@ impl App {
                             None
                         }
                         // Points that tools work around.
-                        Key::A | Key::S | Key::D | Key::Z | Key::F | Key::W | Key::X | Key::E if m.alt && !m.ctrl && !s => {
+                        Key::A | Key::S | Key::D | Key::Z | Key::F | Key::W | Key::X | Key::E if m.alt && free && !s => {
                             self.menu_do(match key {
                                 Key::A => "act Automatic",
                                 Key::S => "act Selection",
@@ -766,10 +768,10 @@ impl App {
                             });
                             None
                         }
-                        Key::W if m.ctrl => Some(Cmd::New),
-                        Key::I if m.ctrl => Some(Cmd::X(Ext::TexLoad)),
-                        Key::L if m.ctrl => Some(Cmd::Connect),
-                        Key::P if m.ctrl => Some(Cmd::X(Ext::CurveClose)),
+                        Key::W if m.command => Some(Cmd::New),
+                        Key::I if m.command => Some(Cmd::X(Ext::TexLoad)),
+                        Key::L if m.command => Some(Cmd::Connect),
+                        Key::P if m.command => Some(Cmd::X(Ext::CurveClose)),
                         Key::V if m.alt => Some(Cmd::X(Ext::SpinQuad)),
                         Key::B if m.alt => Some(Cmd::Tool(K::SketchExtrude)),
                         Key::O if s && plain => Some(Cmd::X(Ext::CurveOpen)),
@@ -796,8 +798,8 @@ impl App {
                         Key::Y if s && plain => Some(Cmd::preset("Flex")),
                         Key::Y if only => Some(Cmd::Tool(K::Transform)),
                         Key::T if only => Some(Cmd::Tool(K::ElementMove)),
-                        Key::T if m.ctrl => Some(Cmd::Tool(K::SoftDrag)),
-                        Key::E if m.ctrl => Some(Cmd::Tool(K::Bend)),
+                        Key::T if m.command => Some(Cmd::Tool(K::SoftDrag)),
+                        Key::E if m.command => Some(Cmd::Tool(K::Bend)),
                         Key::T if s => Some(Cmd::Triple),
                         Key::B if only => Some(Cmd::Tool(bevel)),
                         Key::B if s => Some(Cmd::Tool(K::PolyBevel)),
@@ -808,11 +810,11 @@ impl App {
                         }
                         Key::X if s && plain => Some(Cmd::Tool(K::Extrude)),
                         Key::Z if only => Some(Cmd::Tool(K::EdgeExtend)),
-                        Key::Z if m.ctrl => Some(if s { Cmd::Redo } else { Cmd::Undo }),
-                        Key::Y if m.ctrl => Some(Cmd::Redo),
+                        Key::Z if m.command => Some(if s { Cmd::Redo } else { Cmd::Undo }),
+                        Key::Y if m.command => Some(Cmd::Redo),
                         Key::F if only => Some(if items { Cmd::FitSel } else { Cmd::Flip }),
                         Key::F if s => Some(Cmd::Tool(K::SmoothShift)),
-                        Key::S if m.ctrl => Some(if s { Cmd::SaveAs } else { Cmd::Save }),
+                        Key::S if m.command => Some(if s { Cmd::SaveAs } else { Cmd::Save }),
                         Key::S if only => Some(Cmd::Tool(K::Slide)),
                         Key::C if m.alt => Some(Cmd::Tool(K::LoopSlice)),
                         Key::C if s && plain => Some(Cmd::Tool(K::Slice)),
@@ -821,16 +823,17 @@ impl App {
                         Key::L if m.alt => Some(Cmd::Ring),
                         Key::L if only => Some(Cmd::Loop),
                         Key::L if s => Some(Cmd::Tool(K::RadialSweep)),
-                        Key::D if m.ctrl => Some(if items { Cmd::Duplicate } else { Cmd::Reset }),
+                        Key::D if m.command => Some(if items { Cmd::Duplicate } else { Cmd::Reset }),
                         Key::D if only => Some(Cmd::Subdivide(How::Sds)),
                         Key::Tab if only => Some(Cmd::Subd),
                         Key::P if only => Some(if items { Cmd::Parent } else { Cmd::MakePoly }),
                         Key::P if s && items => Some(Cmd::Unparent),
                         Key::M if only => Some(Cmd::Material),
-                        Key::N if m.ctrl => Some(Cmd::New),
+                        Key::N if m.command => Some(Cmd::New),
                         Key::N if only => Some(Cmd::NewMesh),
-                        Key::O if m.ctrl => Some(Cmd::Open),
-                        Key::H if m.ctrl => Some(Cmd::HideSwap),
+                        Key::O if m.command => Some(Cmd::Open),
+                        // On a Mac the system takes Cmd+H to hide the program, so this stays with Ctrl there.
+                        Key::H if !free => Some(Cmd::HideSwap),
                         Key::H if plain => Some(if s { Cmd::HideRest } else { Cmd::Hide }),
                         Key::U if only => Some(Cmd::Unhide),
                         Key::OpenBracket | Key::CloseBracket if only && self.paint.brush.is_some() => {
@@ -850,7 +853,7 @@ impl App {
                             None
                         }
                         Key::Delete => Some(Cmd::Delete),
-                        Key::Backspace => Some(if m.ctrl { Cmd::Collapse } else if items { Cmd::Delete } else { Cmd::Remove }),
+                        Key::Backspace => Some(if m.command { Cmd::Collapse } else if items { Cmd::Delete } else { Cmd::Remove }),
                         Key::Q | Key::Enter if only => Some(Cmd::Drop),
                         Key::Space if plain => Some(Cmd::X(if s { Ext::ItemMode } else { Ext::NextMode })),
                         Key::OpenBracket | Key::OpenCurlyBracket if s && plain => Some(Cmd::X(Ext::InvertConnected)),
@@ -858,7 +861,7 @@ impl App {
                         Key::ArrowUp if only => Some(Cmd::X(Ext::More)),
                         Key::ArrowDown if only => Some(Cmd::X(Ext::Less)),
                         Key::G if s && plain => Some(Cmd::X(Ext::Between)),
-                        Key::A if s && m.alt && !m.ctrl => Some(Cmd::SelAll),
+                        Key::A if s && m.alt && free => Some(Cmd::SelAll),
                         Key::Escape => Some(if self.sess.is_some() { Cmd::Drop } else { Cmd::SelNone }),
                         Key::F9 => Some(Cmd::Render),
                         Key::F1 => {
@@ -977,4 +980,34 @@ fn numpad(k: Key) -> bool {
 #[cfg(not(windows))]
 fn numpad(_: Key) -> bool {
     false
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Lets a test see what a Mac would show.
+    pub static MAC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn on_mac() -> bool {
+    #[cfg(test)]
+    if MAC.get() {
+        return true;
+    }
+    cfg!(target_os = "macos")
+}
+/// A text that names keys, with the names they have on this system: Ctrl is Cmd on a Mac, and Alt is Option.
+pub fn key_names(t: &str) -> String {
+    if !on_mac() {
+        return t.into();
+    }
+    t.split_inclusive(|c: char| !c.is_alphanumeric())
+        .map(|w| {
+            let n = w.trim_end_matches(|c: char| !c.is_alphanumeric());
+            let to = match n {
+                "Ctrl" => "Cmd",
+                "Alt" => "Option",
+                _ => n,
+            };
+            format!("{to}{}", &w[n.len()..])
+        })
+        .collect()
 }

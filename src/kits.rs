@@ -660,7 +660,7 @@ impl App {
             }
             let x = if mid { r.center().x - g.size().x * 0.5 } else if pic { left } else { r.left() + 23.0_f32.min((r.width() - g.size().x).max(6.0) * 0.5) };
             p.galley(Pos2::new(x, r.center().y - g.size().y * 0.5), g, ink);
-            let key = if let To::Cmd(c) = &b.to { c.key().replace('+', "-") } else { b.key.into() };
+            let key = if let To::Cmd(c) = &b.to { c.key().replace('+', "-") } else { crate::ui::key_names(b.key) };
             if r.width() > 180.0 {
                 p.text(Pos2::new(r.right() - 5.0, r.center().y), Align2::RIGHT_CENTER, key, FontId::proportional(11.5), if lit { Color32::BLACK } else { hex(0x8a8a8a) });
             }
@@ -688,10 +688,10 @@ impl App {
         let resp = resp.on_hover_ui(|ui| {
             ui.label(RichText::new(b.name).strong());
             let t = match &b.to {
-                To::Nothing => crate::forms::NOT_YET,
+                To::Nothing => crate::forms::NOT_YET.into(),
                 To::Cmd(c) => c.about(),
-                To::Word(w) => about(w),
-                _ => "",
+                To::Word(w) => crate::ui::key_names(about(w)),
+                _ => String::new(),
             };
             if !t.is_empty() {
                 ui.label(t);

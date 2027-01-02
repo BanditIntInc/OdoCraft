@@ -86,7 +86,7 @@ fn read(l: &[(usize, &'static str)], at: &mut usize, deep: usize) -> Vec<Entry> 
         } else {
             (s, To::Nothing)
         };
-        let key = key.map(|k| k.to_string()).unwrap_or_else(|| if let To::Cmd(c) = &to { c.key().into() } else { String::new() });
+        let key = key.map(crate::ui::key_names).unwrap_or_else(|| if let To::Cmd(c) = &to { c.key() } else { String::new() });
         out.push(Entry { name: name.into(), to, key });
     }
     out

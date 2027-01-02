@@ -276,8 +276,8 @@ impl App {
         }
         match key {
             K::Delete | K::Backspace => self.delete_layers(),
-            K::D if m.ctrl => self.copy_layers(),
-            K::G if m.ctrl => self.group_layers(),
+            K::D if m.command => self.copy_layers(),
+            K::G if m.command => self.group_layers(),
             K::Enter | K::F2 => {
                 let id = *self.picked.last().unwrap();
                 self.tree.rename = self.scene.layer(id).map(|l| (id, self.scene.layer_name(l)));
@@ -843,8 +843,8 @@ impl App {
                 a.focus = Focus::Layer;
                 let spot = |i: u32| order.iter().position(|o| *o == i);
                 a.picked = match had.last().and_then(|h| spot(*h)).zip(spot(id)) {
-                    _ if m.ctrl && had.contains(&id) && had.len() > 1 => had.into_iter().filter(|i| *i != id).collect(),
-                    _ if m.ctrl => had.into_iter().filter(|i| *i != id).chain([id]).collect(),
+                    _ if m.command && had.contains(&id) && had.len() > 1 => had.into_iter().filter(|i| *i != id).collect(),
+                    _ if m.command => had.into_iter().filter(|i| *i != id).chain([id]).collect(),
                     Some((f, t)) if m.shift => {
                         // Everything between the last one and this one.
                         let new: Vec<u32> = order[f.min(t)..=f.max(t)].iter().copied().filter(|i| *i != id).collect();
@@ -860,7 +860,7 @@ impl App {
                 (self.picked, self.focus) = (vec![id], Focus::Layer);
             }
             let mut b = |ui: &mut Ui, n: &str, key: &str, f: Box<dyn FnOnce(&mut App)>| {
-                if ui.add(egui::Button::new(n).shortcut_text(key)).clicked() {
+                if ui.add(egui::Button::new(n).shortcut_text(crate::ui::key_names(key))).clicked() {
                     act = Some(f);
                     ui.close();
                 }

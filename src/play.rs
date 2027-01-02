@@ -176,6 +176,65 @@ fn draw_a_cube_and_undo() {
     assert_eq!(p.mesh().polys.len(), n, "redo brings the shape back");
 }
 
+/// What a Mac sends while Cmd is held: the Ctrl key is not part of it.
+const CMD: Modifiers = Modifiers { alt: false, ctrl: false, shift: false, mac_cmd: true, command: true };
+
+#[test]
+fn cmd_takes_the_place_of_ctrl_on_a_mac() {
+    let ctrl_key = Modifiers { ctrl: true, ..NONE };
+    let mut p = Play::cube();
+    let n = p.app.hist.undo.len();
+    p.key(Key::Z, CMD);
+    assert_eq!(p.app.hist.undo.len(), n - 1, "Cmd+Z undoes");
+    p.key(Key::Z, Modifiers { shift: true, ..CMD });
+    assert_eq!(p.app.hist.undo.len(), n, "Cmd+Shift+Z brings it back");
+    // The Ctrl key of a Mac neither undoes nor counts as a plain key.
+    p.key(Key::Z, ctrl_key);
+    assert_eq!(p.app.hist.undo.len(), n);
+    assert!(p.app.sess.is_none(), "Ctrl+Z started a tool");
+    p.key(Key::T, CMD);
+    assert_eq!(p.app.sess.as_ref().map(|s| s.kind), Some(Kind::SoftDrag));
+    p.key(Key::Q, NONE);
+    // The system keeps Cmd+H to itself, so Ctrl+H has to work.
+    p.key(Key::Num3, NONE);
+    let at = p.at(FRONT);
+    p.click(at, NONE);
+    p.key(Key::H, NONE);
+    assert_eq!(p.mesh().polys.iter().filter(|q| q.hidden).count(), 1);
+    p.key(Key::H, ctrl_key);
+    assert_eq!(p.mesh().polys.iter().filter(|q| q.hidden).count(), 5);
+    p.key(Key::U, NONE);
+    // With the mouse: Shift adds, Cmd takes away.
+    p.app.run(Cmd::SelNone);
+    p.click(at, NONE);
+    assert_eq!(p.mesh().sel_p.len(), 1);
+    p.click(at, CMD);
+    assert!(p.mesh().sel_p.is_empty(), "Cmd+click takes away");
+}
+
+#[test]
+fn keys_are_called_as_on_a_mac() {
+    use crate::ui::{MAC, key_names};
+    assert_eq!(key_names("Ctrl + Alt + Z"), "Ctrl + Alt + Z");
+    let mut p = Play::cube();
+    // The menus are read once for all tests, so that must happen before.
+    crate::menu::all();
+    MAC.set(true);
+    assert_eq!(key_names("[Alt]-Drag, Ctrl-click; Alternate (Ctrl+D)"), "[Option]-Drag, Cmd-click; Alternate (Cmd+D)");
+    let old = |t: &str| t.split(|c: char| !c.is_alphanumeric()).any(|w| w == "Ctrl" || w == "Alt");
+    for c in Cmd::all() {
+        assert!(!old(&c.about()), "{}: {}", c.label(), c.about());
+        assert!(c == Cmd::HideSwap || !old(&c.key()), "{}: {}", c.label(), c.key());
+    }
+    assert_eq!([Cmd::Undo.key(), Cmd::SelAll.key(), Cmd::HideSwap.key()], ["Cmd+Z", "Option+Shift+A", "Ctrl+H"]);
+    p.app.show_help = true;
+    p.step(vec![], NONE);
+    p.step(vec![], NONE);
+    assert!(p.seen.iter().any(|s| s.0 == "Cmd + Z, Cmd + Shift + Z"), "the help names the keys of a Mac");
+    let left: Vec<&String> = p.seen.iter().map(|s| &s.0).filter(|t| old(t)).collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
 #[test]
 fn pick_and_move() {
     let mut p = Play::cube();

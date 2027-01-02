@@ -1322,25 +1322,25 @@ impl App {
         // ---- buttons going down
         if let (true, true, Some(p)) = (over, pressed.contains(&true) && matches!(self.drag, Drag::None), pos) {
             let at = local(p);
-            let op = if mods.shift { Op::Add } else if mods.ctrl { Op::Sub } else { Op::Set };
+            let op = if mods.shift { Op::Add } else if mods.command { Op::Sub } else { Op::Set };
             ui.memory_mut(|m| if let Some(f) = m.focused() { m.surrender_focus(f) });
             if mods.alt {
                 self.drag = match (pressed[0], pressed[1], pressed[2]) {
-                    (true, ..) if mods.ctrl => Drag::Nav(Nav::Zoom),
+                    (true, ..) if mods.command => Drag::Nav(Nav::Zoom),
                     (true, ..) if mods.shift => Drag::Nav(Nav::Pan),
                     (true, ..) => Drag::Nav(if s.flat { Nav::Pan } else { Nav::Orbit }),
-                    (_, true, _) if mods.ctrl => Drag::ZoomBox { a: at },
+                    (_, true, _) if mods.command => Drag::ZoomBox { a: at },
                     (_, true, _) => Drag::Nav(Nav::Zoom),
                     _ => Drag::Nav(if s.flat { Nav::Pan } else { Nav::Roll }),
                 };
             } else if pressed[0] && self.painting() && !self.item_mode() {
-                if self.brush_down(&s, at, mods.ctrl, mods.shift) {
+                if self.brush_down(&s, at, mods.command, mods.shift) {
                     self.drag = Drag::Brush;
                 }
             } else if pressed[0] && self.sess.is_some() {
-                self.press_tool(&s, at, mods.shift, mods.ctrl, false);
+                self.press_tool(&s, at, mods.shift, mods.command, false);
             } else if pressed[1] && self.sess.as_ref().is_some_and(|t| matches!(t.kind, Kind::QuickAlign | Kind::GroundAlign)) {
-                self.press_tool(&s, at, mods.shift, mods.ctrl, true);
+                self.press_tool(&s, at, mods.shift, mods.command, true);
             } else if pressed[0] && self.item_mode() {
                 let hit = self.pick_item(&s, at);
                 let mut l = self.scene.sel.clone();
@@ -1427,14 +1427,14 @@ impl App {
                         }
                     }
                 }
-                Drag::Brush if held && delta != egui::Vec2::ZERO => self.brush_move(&s, at, mods.ctrl, mods.shift),
+                Drag::Brush if held && delta != egui::Vec2::ZERO => self.brush_move(&s, at, mods.command, mods.shift),
                 Drag::Haul { start, moved, .. } if held => {
                     if moved || start.distance(at) > 3.0 {
                         if let Drag::Haul { moved, .. } = &mut self.drag {
                             *moved = true;
                         }
                         if delta != egui::Vec2::ZERO || !moved {
-                            self.haul(&s, at, mods.ctrl, mods.shift);
+                            self.haul(&s, at, mods.command, mods.shift);
                         }
                     }
                 }
