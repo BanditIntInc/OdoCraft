@@ -78,7 +78,7 @@ print(`${count_polygons()} polygons`);
 ```
 
 ## What does not work yet
-Entries shown in grey are not built yet, among them rigid and soft bodies, fluids, audio, image inks and several palettes.
+Entries shown in grey either cannot be used with the current selection or scene, or are not built yet, among them rigid and soft bodies, fluids, audio, image inks and several palettes.
 Particles show up in finished pictures only through a replicator.
 
 ## Tests

@@ -885,9 +885,6 @@ impl App {
             return;
         }
         for c in todo {
-            if c == Cmd::Copy || c == Cmd::Cut {
-                self.ctx.copy_text("OdoCraft mesh".into());
-            }
             self.act(c);
         }
     }

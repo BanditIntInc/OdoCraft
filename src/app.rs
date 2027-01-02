@@ -1372,7 +1372,7 @@ impl App {
                 }
             }
             Cmd::Copy | Cmd::Cut => {
-                let Some(m) = self.scene.mesh() else { return };
+                let Some(m) = self.scene.mesh() else { return self.warn("There is nothing to copy") };
                 let mut l = m.sel_p.clone();
                 if self.mode.comp() != Mode::Poly && !items {
                     let f = m.vert_flags(&m.sel_as_verts(self.mode));
@@ -1385,6 +1385,8 @@ impl App {
                     return self.warn("There is nothing to copy");
                 }
                 self.clip = Some(ops::extract(m, &l));
+                // Only once something was copied, so an empty copy leaves the system clipboard alone.
+                self.ctx.copy_text("OdoCraft mesh".into());
                 self.say(format!("Copied {} polygons", l.len()));
                 if c == Cmd::Cut {
                     self.edit("Cut", |m, _| {

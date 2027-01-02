@@ -4,6 +4,7 @@
 //! `Name =` runs the command of that name, `Name = Command` one that is called otherwise,
 //! `Name : word` something that is no command (see `menu_do`), `-` is a line, `| Key` names a key.
 //! A name alone is something this program does not have yet; it shows in grey.
+//! Commands that cannot be used with the present selection or scene are grey as well; a click says so.
 use crate::app::*;
 use crate::cmds::Ext;
 use crate::mesh::Mode;
@@ -170,8 +171,8 @@ impl App {
                         egui::containers::menu::SubMenu::default().show(ui, &resp, |ui| self.menu(ui, l));
                     }
                     To::Cmd(c) => {
-                        if can && resp.clicked() {
-                            self.act(*c);
+                        if resp.clicked() {
+                            if can { self.act(*c) } else { self.grey(*c) }
                             ui.close();
                         }
                     }
@@ -184,6 +185,15 @@ impl App {
                 }
             }
         });
+    }
+    /// A click on a greyed entry only says that it cannot be used. Running it would start tools,
+    /// open windows or add empty undo steps, and many commands would even report success.
+    pub fn grey(&mut self, c: Cmd) {
+        match c {
+            Cmd::Copy | Cmd::Cut => self.warn("There is nothing to copy"),
+            Cmd::Paste => self.warn("There is nothing to paste"),
+            _ => self.warn(format!("{} cannot be used with the current selection or scene", c.label().trim_end_matches("..."))),
+        }
     }
     fn menu_name(&self, e: &Entry) -> String {
         if matches!(e.to, To::Word("current")) {
